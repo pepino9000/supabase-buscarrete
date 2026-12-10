@@ -1,78 +1,77 @@
-# Buscarrete 🎉
+# BUSCARRETE 🪩
 
-Buscador de carretes (fiestas, tocatas, after office) en Santiago. Escribes lo que quieres como se lo dirías a un amigo, por ejemplo *"algo de reggaetón en Ñuñoa el sábado bajo 10 lucas"*, y la app lo convierte en filtros.
+**Busca carrete, no excusas.** Planes para salir, de a dos, en grupo o para ir a eventos. Eliges un plan, te sumas a los motivados y cuando se junta la gente se desbloquea el grupo. Sin presión y sin quedar como el único que se anotó.
+
+Hecho para la hackatón de Supabase · Postgres + Realtime.
 
 **Demo:** https://supabase-buscarrete.vercel.app
 
-## Qué hace
+## Cómo funciona
 
-- **Buscador en lenguaje natural:** reconoce comunas y barrios (Bellavista, Lastarria, Barrio Italia…), géneros con sinónimos (perreo → reggaetón, tecno → techno), fechas ("hoy", "mañana", "este finde", "el jueves", "20 de diciembre", "12/12") y precios ("gratis", "bajo 10 lucas", "hasta $8.000", "barato"). Muestra lo que entendió como etiquetas.
-- **Filtros rápidos y selectores** por fecha, comuna, género y precio.
-- **Vista lista y mapa** (Leaflet + OpenStreetMap).
-- **Detalle del evento** con link a entradas y a Google Maps.
-- **Login simulado y favoritos.**
-- **Panel admin** (`#/admin`): crear, editar, publicar o despublicar y eliminar eventos, subir flyers a Supabase Storage y **autocompletar el formulario pegando el texto de un post** (fecha, hora, comuna, dirección, precios, géneros, link y edad). Los campos autocompletados quedan marcados en amarillo para revisarlos.
-- Los eventos pasados se ocultan solos.
+| | |
+|---|---|
+| **Grupal** | Cada plan tiene un mínimo de personas. Cuando se completa, se revela el link del grupo de WhatsApp a los motivados. Antes de eso solo se ve el conteo, nunca quién se anotó. |
+| **De a dos** | Te postulas y quien creó el plan elige a su compañía. El contacto solo se comparte cuando hay match. |
+| **Swipe** | Pasas los planes uno por uno: a la derecha si te tinca, a la izquierda si pasas (también con ← →). Sumarse no te compromete: puedes salirte. |
+| **Eventos masivos** | Conciertos, festivales, hackatones, anime expo, partidos y stand-up, para que nadie vaya solo. |
+| **Etiquetas** | Eliges qué tipo de carretero eres ("Activador de pasos prohibidos", "El último en irse"…). Te las validan quienes compartieron contigo un plan desbloqueado. Los votos solo suman, nunca restan. |
+| **Niveles y premios** | Con 3, 8 y 16 votos en una etiqueta llegas a Nv.1 (descuento en locales partner), Nv.2 (entrada o ronda gratis) y Nv.3 (acceso VIP). |
+| **Ranking** | Los carreteros con más votos. |
+| **Proyector** (`#/proyector`) | Pantalla 16:9 para el escenario con los planes más cerca de desbloquearse, un QR para entrar a la app y un feed en vivo. |
+
+## Rutas
+
+`#/` landing · `#/planes` · `#/ranking` · `#/perfil` (etiquetas y premios) · `#/proyector`
 
 ## Estructura
 
 ```
-index.html   App completa (HTML + CSS + JS, sin build). Supabase JS y Leaflet desde CDN.
-schema.sql   Tablas, triggers, RLS, bucket de flyers y 30 eventos de ejemplo.
+index.html   App completa (HTML + CSS + JS, sin build). Supabase JS y QR desde CDN.
+schema.sql   Tablas, reglas (triggers), RLS, Realtime y datos de ejemplo.
 README.md
 ```
 
-Es un monolito estático: no hay backend propio. El navegador habla directo con Supabase (Postgres + Storage) usando la anon key.
+Es un monolito estático, sin backend propio. El navegador habla directo con Supabase, y **las reglas del juego viven en Postgres**:
+
+- `on_plan_created`: quien crea el plan cuenta como el primer motivado.
+- `on_member_change`: desbloquea un plan grupal cuando llega al mínimo, y uno de a dos cuando quien lo creó elige compañía.
+- `before_member_update`: solo se puede elegir a un postulante, y solo uno por plan.
+- `on_tag_vote`: avisa cuando alguien sube a Nv.1, 2 o 3.
+- Cada evento queda en `activity`, que el proyector escucha por **Realtime**.
 
 ## Modo demo
 
-Si `index.html` todavía tiene los valores de ejemplo (`TU-PROYECTO` / `TU-ANON-KEY`), la app funciona en **modo demo**: usa los mismos 30 eventos del seed en memoria y los cambios del panel admin no se guardan. Sirve para mostrarla sin configurar nada.
+Con los valores de ejemplo en `index.html` (`TU-PROYECTO` / `TU-ANON-KEY`), la app corre en **modo demo**: los datos viven en el `localStorage` del navegador con las mismas reglas, y las pestañas abiertas se sincronizan. En el proyector, unos bots se suman a planes y votan para que el feed se mueva. Para entrar como usuario de ejemplo usa `cami@demo.cl`, `pancha@demo.cl`, `mati@demo.cl`, etc. El botón "Reiniciar demo" vuelve a los datos iniciales.
 
 ## Conectar Supabase
 
 1. Crea un proyecto en [supabase.com](https://supabase.com).
-2. Abre **SQL Editor**, pega todo `schema.sql` y ejecútalo una vez. Crea las tablas, las políticas, el bucket `flyers` y 30 eventos con fechas relativas al día en que lo corres.
-3. En **Project Settings → API** copia la *Project URL* y la *anon public key*.
-4. Pégalas en `index.html`:
+2. En **SQL Editor**, pega todo `schema.sql` y ejecútalo una vez. Crea las tablas, las reglas, la publicación de Realtime y 12 usuarios con 9 planes de ejemplo.
+3. En **Project Settings → API**, copia la *Project URL* y la *anon public key* y pégalas en `index.html`:
    ```js
    const SUPABASE_URL = 'https://xxxx.supabase.co'
    const SUPABASE_ANON_KEY = 'eyJ...'
-   const ADMIN_EMAILS = ['tu@correo.cl']
    ```
-5. Haz push a `main`. Vercel despliega solo.
+4. Haz push a `main`. Vercel despliega solo.
 
-La anon key es pública por diseño; en un proyecto con auth real, la seguridad la dan las políticas RLS.
+Los usuarios de ejemplo entran con `<apodo>@demo.cl` (por ejemplo `cami@demo.cl`).
 
 ## ⚠️ Login simulado (MOCK)
 
-El login **no verifica nada**: escribes cualquier correo y entras. Si el correo está en `ADMIN_EMAILS` o empieza con `admin@`, entras como admin. La sesión y los favoritos se guardan en el navegador (`localStorage`).
+El login no verifica nada: pones un correo y entras. Si es tu primera vez, eliges un apodo. Del correo solo se guarda un hash SHA-256, nunca el correo en sí.
 
-Por lo mismo, las políticas RLS de `schema.sql` **dejan la escritura de eventos y la subida de flyers abiertas a la anon key**. Cualquiera que tenga la URL del proyecto podría crear, editar o borrar eventos. Sirve para desarrollo y demo, no para producción. Para cerrarlo:
+Por lo mismo, las políticas RLS dejan **todo legible y escribible con la anon key**, incluidos los links de WhatsApp y los contactos. Las reglas de visibilidad (quién ve el link o el contacto) se aplican en la interfaz, no en la base. Sirve para la demo, no para producción.
 
-1. Activar Supabase Auth (magic link o Google).
-2. Crear una tabla `profiles` con `role` y un trigger que la llene al registrarse.
-3. Reemplazar las políticas `*_mock` por "solo admin" (`auth.uid()` + rol) y mover los favoritos a una tabla con RLS por usuario.
+### Pasar a producción
+
+1. Activar Supabase Auth (magic link o Google) y usar `auth.uid()` como `profiles.id`.
+2. Cambiar las políticas `mock_all` por reglas reales: cada uno edita solo lo suyo, solo quien creó un plan de a dos elige compañía, y solo se vota a quien compartió un plan desbloqueado contigo.
+3. Mover `whatsapp_link` y `contacto` detrás de vistas o funciones `security definer` que solo los entreguen a los miembros de un plan desbloqueado o a quienes hicieron match.
 
 ## Desarrollo local
-
-No hay build. Cualquier servidor estático sirve:
 
 ```bash
 npx serve .
 # o
 python3 -m http.server 8000
 ```
-
-## Modelo de datos
-
-| Tabla | Para qué |
-|---|---|
-| `events` | Eventos. `status` (`draft`/`published`), `source` (`seed`, `admin`, `scraper:<sitio>`), `source_url` único, `dedupe_key` calculada (título normalizado + fecha + comuna) para evitar duplicados entre fuentes, `search_vector` en español sin tildes. |
-| `scrape_runs` | Registro de cada corrida del scraper (lista para la siguiente fase). |
-| `storage: flyers` | Imágenes de flyers, lectura pública. |
-
-## Próximos pasos
-
-- **Scrapers** de Ticketplus (por su sitemap) y Passline (páginas públicas de eventos): leer el JSON-LD `Event`, usar selectores HTML como respaldo, deduplicar por `source_url` y `dedupe_key`, y respetar robots.txt con un request cada 2-3 s. Correrlos a diario con GitHub Actions y la `service_role` key como secret del repo, nunca en el front.
-- **IA real:** cambiar el parser de reglas del buscador y del autocompletado por un LLM detrás de una Supabase Edge Function (la API key queda en el servidor), con salida JSON validada y las reglas actuales como respaldo si el LLM falla.
-- **Auth real** (ver la sección del login simulado).
