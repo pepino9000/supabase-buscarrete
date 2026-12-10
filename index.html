@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Buscarrete - Prueba</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #111; color: #fff; display: flex; flex-direction: column; align-items: center; padding: 40px 16px; gap: 16px; }
+    h1 { font-size: 3rem; margin: 0; }
+    #estado { font-size: 1.2rem; }
+    button { font-size: 1.1rem; padding: 12px 24px; border: none; border-radius: 12px; background: linear-gradient(90deg, #ff7a18, #ff0080); color: #fff; cursor: pointer; }
+    ul { list-style: none; padding: 0; text-align: center; }
+  </style>
+</head>
+<body>
+  <h1>Prueba 🎉</h1>
+  <div id="estado">Conectando a Supabase...</div>
+  <button id="btn">Insertar "hola"</button>
+  <ul id="lista"></ul>
+
+  <script type="module">
+    import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm'
+
+    // 👇 Reemplaza con los datos de tu proyecto (Project Settings > API)
+    const SUPABASE_URL = 'https://TU-PROYECTO.supabase.co'
+    const SUPABASE_ANON_KEY = 'TU-ANON-KEY'
+
+    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+    const estado = document.getElementById('estado')
+    const lista = document.getElementById('lista')
+
+    async function cargar() {
+      const { data, error } = await supabase
+        .from('prueba').select('*').order('id', { ascending: false }).limit(10)
+      if (error) {
+        estado.textContent = '❌ Error: ' + error.message
+        return
+      }
+      estado.textContent = `✅ Conectado (${data.length} filas)`
+      lista.innerHTML = data.map(r => `<li>#${r.id} · ${r.msg}</li>`).join('')
+    }
+
+    document.getElementById('btn').onclick = async () => {
+      const { error } = await supabase.from('prueba').insert({ msg: 'hola ' + new Date().toLocaleTimeString() })
+      if (error) estado.textContent = '❌ Error al insertar: ' + error.message
+      else cargar()
+    }
+
+    cargar()
+  </script>
+</body>
+</html>
