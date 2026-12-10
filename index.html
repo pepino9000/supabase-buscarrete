@@ -3,50 +3,490 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Buscarrete - Prueba</title>
+  <title>Buscarrete · Encuentra tu carrete en Santiago</title>
+  <meta name="description" content="Busca fiestas, tocatas y after office en Santiago escribiendo lo que quieres." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎉</text></svg>" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
   <style>
-    body { font-family: system-ui, sans-serif; background: #111; color: #fff; display: flex; flex-direction: column; align-items: center; padding: 40px 16px; gap: 16px; }
-    h1 { font-size: 3rem; margin: 0; }
-    #estado { font-size: 1.2rem; }
-    button { font-size: 1.1rem; padding: 12px 24px; border: none; border-radius: 12px; background: linear-gradient(90deg, #ff7a18, #ff0080); color: #fff; cursor: pointer; }
-    ul { list-style: none; padding: 0; text-align: center; }
+    :root {
+      --bg: #0d0d12; --panel: #17171f; --panel-2: #20202b; --line: #2c2c3a;
+      --text: #f3f3f7; --muted: #9a9aae; --accent: #ff2d87; --accent-2: #ff8a1d;
+      --ok: #2bd9a0; --warn: #ffc53d; --radius: 14px;
+      --grad: linear-gradient(90deg, var(--accent-2), var(--accent));
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    a { color: inherit; }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 0 16px; }
+
+    header.top { position: sticky; top: 0; z-index: 1000; background: rgba(13,13,18,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+    header.top .wrap { display: flex; align-items: center; gap: 12px; height: 60px; }
+    .logo { font-weight: 800; font-size: 1.35rem; letter-spacing: -.02em; text-decoration: none; }
+    .logo span { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .spacer { flex: 1; }
+    .btn { border: 1px solid var(--line); background: var(--panel-2); border-radius: 999px; padding: 8px 16px; }
+    .btn:hover { border-color: #444457; }
+    .btn.primary { background: var(--grad); border: none; color: #fff; font-weight: 600; }
+    .btn.small { padding: 5px 12px; font-size: .88rem; }
+    .btn.danger { border-color: #5a2633; color: #ff7a93; }
+
+    .banner { background: #2a2210; color: var(--warn); border-bottom: 1px solid #4a3a12; font-size: .9rem; }
+    .banner .wrap { padding: 8px 16px; }
+
+    .hero { padding: 36px 0 12px; }
+    .hero h1 { font-size: clamp(1.8rem, 5vw, 2.8rem); line-height: 1.1; margin: 0 0 6px; letter-spacing: -.03em; }
+    .hero p { margin: 0 0 20px; color: var(--muted); }
+    form.search { display: flex; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 6px 6px 6px 18px; }
+    form.search:focus-within { border-color: var(--accent); }
+    form.search input { flex: 1; border: none; background: transparent; outline: none; min-width: 0; font-size: 1.05rem; }
+    .examples { margin-top: 10px; color: var(--muted); font-size: .88rem; }
+    .examples button { background: none; border: none; color: var(--muted); text-decoration: underline dotted; padding: 0 4px; }
+    .examples button:hover { color: var(--text); }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 8px; }
+    .chip { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 6px 14px; font-size: .9rem; }
+    .chip.on { background: var(--grad); border-color: transparent; color: #fff; }
+    .understood { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: .88rem; color: var(--muted); min-height: 28px; }
+    .tag { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 2px 8px; color: var(--text); }
+
+    .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 10px 0 16px; }
+    .filters select, .field input, .field select, .field textarea { width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; }
+    .toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+    .count { color: var(--muted); font-size: .92rem; }
+    .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+    .seg button { background: var(--panel); border: none; padding: 6px 14px; font-size: .9rem; }
+    .seg button.on { background: var(--panel-2); color: var(--accent); font-weight: 600; }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; padding-bottom: 40px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; cursor: pointer; transition: transform .12s, border-color .12s; }
+    .card:hover { transform: translateY(-2px); border-color: #3d3d52; }
+    .thumb { height: 120px; display: grid; place-items: center; font-size: 2.6rem; position: relative; background-size: cover; background-position: center; }
+    .when { position: absolute; left: 10px; bottom: 10px; background: rgba(0,0,0,.7); border-radius: 8px; padding: 2px 8px; font-size: .8rem; font-weight: 600; }
+    .fav { position: absolute; right: 8px; top: 8px; background: rgba(0,0,0,.55); border: none; border-radius: 999px; width: 34px; height: 34px; font-size: 1.05rem; }
+    .card .body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+    .card h3 { margin: 0; font-size: 1.05rem; line-height: 1.25; }
+    .meta { color: var(--muted); font-size: .88rem; }
+    .price { margin-top: auto; padding-top: 6px; font-weight: 700; }
+    .price.free { color: var(--ok); }
+    .gtags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+    .gtags span { font-size: .75rem; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 0 6px; }
+    .empty { text-align: center; color: var(--muted); padding: 50px 0; grid-column: 1 / -1; }
+    #map { height: 520px; border-radius: var(--radius); border: 1px solid var(--line); margin-bottom: 40px; }
+    .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--panel); color: var(--text); }
+    .leaflet-popup-content a { color: var(--accent); }
+
+    dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 18px; padding: 0; width: min(640px, 94vw); max-height: 90vh; }
+    dialog::backdrop { background: rgba(0,0,0,.65); }
+    .dlg-head { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+    .dlg-head h2 { margin: 0; font-size: 1.15rem; flex: 1; }
+    .dlg-body { padding: 18px; overflow: auto; }
+    .x { background: none; border: none; font-size: 1.4rem; color: var(--muted); }
+    .detail-img { height: 200px; border-radius: 12px; display: grid; place-items: center; font-size: 4rem; background-size: cover; background-position: center; margin-bottom: 14px; }
+    .facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 14px 0; font-size: .95rem; }
+    .facts dt { color: var(--muted); }
+    .facts dd { margin: 0; }
+    footer { color: var(--muted); font-size: .85rem; border-top: 1px solid var(--line); padding: 20px 0 40px; }
+    .hidden { display: none !important; }
+    .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 18px; z-index: 3000; }
   </style>
 </head>
 <body>
-  <h1>Prueba 🎉</h1>
-  <div id="estado">Conectando a Supabase...</div>
-  <button id="btn">Insertar "hola"</button>
-  <ul id="lista"></ul>
+  <div id="demoBanner" class="banner hidden"><div class="wrap">⚠️ Modo demo: Supabase no está configurado, así que ves eventos de ejemplo y los cambios no se guardan. Revisa el README para conectarlo.</div></div>
+
+  <header class="top">
+    <div class="wrap">
+      <a class="logo" href="#/">busca<span>rrete</span></a>
+      <div class="spacer"></div>
+      <div id="authArea"></div>
+    </div>
+  </header>
+
+  <main id="viewHome" class="wrap">
+    <section class="hero">
+      <h1>¿Qué carrete hay?</h1>
+      <p>Escribe lo que quieres, como se lo dirías a un amigo.</p>
+      <form class="search" id="searchForm" autocomplete="off">
+        <input id="q" type="search" placeholder="algo de reggaetón en Ñuñoa el sábado bajo 10 lucas" aria-label="Buscar carrete" />
+        <button class="btn primary" type="submit">Buscar</button>
+      </form>
+      <div class="examples">Prueba:
+        <button type="button" data-example="techno este finde">techno este finde</button>·
+        <button type="button" data-example="algo gratis hoy">algo gratis hoy</button>·
+        <button type="button" data-example="salsa o bachata en Santiago el jueves">salsa o bachata en Santiago el jueves</button>
+      </div>
+    </section>
+
+    <div class="chips" id="quickChips"></div>
+    <div class="understood" id="understood"></div>
+
+    <div class="filters">
+      <select id="fWhen" aria-label="Cuándo">
+        <option value="">Cualquier fecha</option>
+        <option value="hoy">Hoy</option>
+        <option value="manana">Mañana</option>
+        <option value="finde">Este finde</option>
+        <option value="semana">Próximos 7 días</option>
+      </select>
+      <select id="fComuna" aria-label="Comuna"><option value="">Todas las comunas</option></select>
+      <select id="fGenre" aria-label="Género"><option value="">Todos los géneros</option></select>
+      <select id="fPrice" aria-label="Precio">
+        <option value="">Cualquier precio</option>
+        <option value="0">Gratis</option>
+        <option value="5000">Hasta $5.000</option>
+        <option value="10000">Hasta $10.000</option>
+        <option value="20000">Hasta $20.000</option>
+      </select>
+    </div>
+
+    <div class="toolbar">
+      <span class="count" id="count"></span>
+      <div class="spacer"></div>
+      <button class="btn small" id="clearBtn" type="button">Limpiar</button>
+      <div class="seg" role="tablist">
+        <button type="button" id="vList" class="on">Lista</button>
+        <button type="button" id="vMap">Mapa</button>
+      </div>
+    </div>
+
+    <div class="grid" id="results"></div>
+    <div id="map" class="hidden"></div>
+  </main>
+
+  <footer class="wrap">
+    Buscarrete · Los datos de cada evento son referenciales; confirma siempre en el link de entradas.
+  </footer>
+
+  <dialog id="detailDlg">
+    <div class="dlg-head"><h2 id="dTitle"></h2><button class="x" data-close aria-label="Cerrar">×</button></div>
+    <div class="dlg-body" id="dBody"></div>
+  </dialog>
 
   <script type="module">
     import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm'
 
-    // 👇 Reemplaza con los datos de tu proyecto (Project Settings > API)
+    // ============================================================
+    // Configuración: pon aquí los datos de tu proyecto
+    // (Supabase > Project Settings > API). La anon key es pública
+    // por diseño; la seguridad la dan las políticas RLS de schema.sql.
+    // ============================================================
     const SUPABASE_URL = 'https://TU-PROYECTO.supabase.co'
     const SUPABASE_ANON_KEY = 'TU-ANON-KEY'
 
-    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
-    const estado = document.getElementById('estado')
-    const lista = document.getElementById('lista')
+    const DEMO = SUPABASE_URL.includes('TU-PROYECTO') || SUPABASE_ANON_KEY.startsWith('TU-')
+    const sb = DEMO ? null : createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
 
-    async function cargar() {
-      const { data, error } = await supabase
-        .from('prueba').select('*').order('id', { ascending: false }).limit(10)
-      if (error) {
-        estado.textContent = '❌ Error: ' + error.message
-        return
+    // ---------------- Catálogos ----------------
+    const COMUNAS = {
+      'Santiago': [-33.4489, -70.6693], 'Providencia': [-33.4314, -70.6093], 'Ñuñoa': [-33.4569, -70.5975],
+      'Las Condes': [-33.4089, -70.567], 'Vitacura': [-33.39, -70.572], 'Recoleta': [-33.408, -70.64],
+      'Independencia': [-33.417, -70.665], 'San Miguel': [-33.497, -70.651], 'Macul': [-33.492, -70.598],
+      'La Florida': [-33.522, -70.598], 'Maipú': [-33.511, -70.758], 'Estación Central': [-33.459, -70.698],
+      'La Reina': [-33.445, -70.54], 'Peñalolén': [-33.485, -70.54], 'Puente Alto': [-33.611, -70.576],
+      'Quinta Normal': [-33.428, -70.697], 'Lo Barnechea': [-33.353, -70.518], 'San Joaquín': [-33.496, -70.628],
+    }
+    // apodos de barrios -> comunas
+    const BARRIOS = { 'centro': ['Santiago'], 'lastarria': ['Santiago'], 'barrio italia': ['Providencia', 'Ñuñoa'], 'bellavista': ['Providencia', 'Recoleta'], 'plaza nunoa': ['Ñuñoa'], 'el golf': ['Las Condes'], 'suecia': ['Providencia'] }
+    const GENRES = {
+      reggaeton: ['reggaeton', 'regueton', 'perreo', 'reggaetton'], urbano: ['urbano'], trap: ['trap', 'drill'],
+      hiphop: ['hip hop', 'hiphop', 'rap', 'freestyle'], techno: ['techno', 'tecno'], electronica: ['electronica', 'electro', 'edm'],
+      house: ['house'], cumbia: ['cumbia', 'cumbion'], salsa: ['salsa'], bachata: ['bachata'], latino: ['latino', 'latina'],
+      rock: ['rock'], metal: ['metal'], indie: ['indie', 'alternativo'], pop: ['pop'], jazz: ['jazz'], kpop: ['kpop', 'k-pop', 'k pop'],
+      retro: ['retro', 'ochentero', 'ochentera', 'noventero', '80s', '90s'], bolero: ['bolero', 'boleros'], ranchera: ['ranchera'],
+    }
+    const GENRE_LABEL = { reggaeton: 'Reggaetón', urbano: 'Urbano', trap: 'Trap', hiphop: 'Hip hop', techno: 'Techno', electronica: 'Electrónica', house: 'House', cumbia: 'Cumbia', salsa: 'Salsa', bachata: 'Bachata', latino: 'Latino', rock: 'Rock', metal: 'Metal', indie: 'Indie', pop: 'Pop', jazz: 'Jazz', kpop: 'K-pop', retro: 'Retro', bolero: 'Bolero', ranchera: 'Ranchera' }
+    const GENRE_EMOJI = { reggaeton: '🍑', urbano: '🔥', trap: '💎', hiphop: '🎤', techno: '🔊', electronica: '🎛️', house: '🏠', cumbia: '🪇', salsa: '💃', bachata: '🌹', latino: '🌶️', rock: '🎸', metal: '🤘', indie: '📼', pop: '✨', jazz: '🎷', kpop: '💜', retro: '🕺', bolero: '🍷', ranchera: '🤠' }
+    const DAYS = { domingo: 0, lunes: 1, martes: 2, miercoles: 3, jueves: 4, viernes: 5, sabado: 6 }
+    const DAY_LABEL = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
+
+    // ---------------- Utilidades ----------------
+    const $ = (s) => document.querySelector(s)
+    const norm = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+    const safeUrl = (u) => /^https?:\/\//i.test(u || '') ? u : ''
+    const clp = (n) => '$' + Number(n).toLocaleString('es-CL')
+    const fmtWhen = (iso) => new Date(iso).toLocaleString('es-CL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'America/Santiago' })
+    const priceText = (e) => {
+      if (e.price_min == null && e.price_max == null) return 'Precio por confirmar'
+      if (!e.price_max) return 'Gratis'
+      if (!e.price_min) return 'Gratis – ' + clp(e.price_max)
+      return e.price_min === e.price_max ? clp(e.price_min) : `${clp(e.price_min)} – ${clp(e.price_max)}`
+    }
+    const toast = (msg) => { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.append(t); setTimeout(() => t.remove(), 2600) }
+    const at = (date, hh = 0, mm = 0) => { const d = new Date(date); d.setHours(hh, mm, 0, 0); return d }
+    const addDays = (date, n) => { const d = new Date(date); d.setDate(d.getDate() + n); return d }
+    // La noche "pertenece" al día hasta las 6 AM del día siguiente
+    const nightOf = (date) => [at(date, 6), at(addDays(date, 1), 6)]
+
+    function range(kind) {
+      const now = new Date(), today = at(now)
+      if (kind === 'hoy') return [now, at(addDays(today, 1), 6)]
+      if (kind === 'manana') return nightOf(addDays(today, 1))
+      if (kind === 'semana') return [now, addDays(today, 8)]
+      if (kind === 'finde') {
+        const dow = today.getDay()
+        if (dow === 6 || dow === 0) return [now, at(addDays(today, dow === 6 ? 2 : 1), 6)]
+        const fri = addDays(today, 5 - dow)
+        return [at(fri, 18), at(addDays(fri, 3), 6)]
       }
-      estado.textContent = `✅ Conectado (${data.length} filas)`
-      lista.innerHTML = data.map(r => `<li>#${r.id} · ${r.msg}</li>`).join('')
+      if (kind?.startsWith('dia:')) {
+        const target = +kind.slice(4), diff = (target - today.getDay() + 7) % 7
+        const [a, b] = nightOf(addDays(today, diff))
+        return [diff === 0 ? now : a, b]
+      }
+      return null
     }
 
-    document.getElementById('btn').onclick = async () => {
-      const { error } = await supabase.from('prueba').insert({ msg: 'hola ' + new Date().toLocaleTimeString() })
-      if (error) estado.textContent = '❌ Error al insertar: ' + error.message
-      else cargar()
+    // ---------------- Buscador en lenguaje natural ----------------
+    // Interpreta el texto con reglas. Devuelve filtros estructurados + etiquetas para mostrar.
+    const STOP = new Set('algo de del en el la los las un una unos unas para con que quiero busco buscando carrete carretes fiesta fiestas evento eventos y o por al a este esta estos fin semana noche hoy manana pasado bajo menos hasta lucas luca mil sin cover gratis barato barata plata donde hay ir me ver panorama panoramas musica tipo onda rico bueno buena cerca cualquier dia el sabado domingo lunes martes miercoles jueves viernes mas max maximo'.split(' '))
+    function parseQuery(text) {
+      const t = ' ' + norm(text).replace(/[¿?¡!.,;]/g, ' ').replace(/\s+/g, ' ') + ' '
+      const f = { comunas: [], genres: [], when: '', priceMax: null, text: '', labels: [] }
+
+      // comunas y barrios
+      for (const c of Object.keys(COMUNAS)) if (t.includes(' ' + norm(c) + ' ')) f.comunas.push(c)
+      for (const [b, cs] of Object.entries(BARRIOS)) if (t.includes(' ' + b + ' ')) cs.forEach((c) => f.comunas.includes(c) || f.comunas.push(c))
+      // géneros
+      for (const [g, syns] of Object.entries(GENRES)) if (syns.some((s) => t.includes(' ' + s + ' ') || t.includes(' ' + s + 's '))) f.genres.push(g)
+      // cuándo
+      if (/ (hoy|esta noche|ahora) /.test(t)) f.when = 'hoy'
+      else if (/ pasado manana /.test(t)) f.when = 'dia:' + ((new Date().getDay() + 2) % 7)
+      else if (/ manana /.test(t)) f.when = 'manana'
+      else if (/ (finde|fin de semana|fds) /.test(t)) f.when = 'finde'
+      else if (/ (esta semana|proximos dias|semana) /.test(t)) f.when = 'semana'
+      else { for (const [d, n] of Object.entries(DAYS)) if (t.includes(' ' + d + ' ')) { f.when = 'dia:' + n; break } }
+      // precio
+      if (/ (gratis|free|sin cover|gratuito|gratuita) /.test(t)) f.priceMax = 0
+      else {
+        const m = t.match(/ (?:bajo|menos de|hasta|max(?:imo)?|menor a|por menos de) \$?\s?(\d+(?:[.,]\d+)?)\s?(lucas?|mil|k)?/)
+        if (m) {
+          let n = parseFloat(m[1].replace(/\./g, '').replace(',', '.'))
+          if (m[2] || n < 1000) n *= 1000
+          f.priceMax = Math.round(n)
+        } else if (/ (barato|barata|economico|economica) /.test(t)) f.priceMax = 7000
+      }
+      // texto libre: solo si no se entendió nada estructurado
+      const structured = f.comunas.length || f.genres.length || f.when || f.priceMax != null
+      if (!structured) f.text = t.split(' ').filter((w) => w.length > 2 && !STOP.has(w)).join(' ')
+
+      f.labels = [
+        ...f.comunas.map((c) => '📍 ' + c),
+        ...f.genres.map((g) => '🎵 ' + GENRE_LABEL[g]),
+        f.when && '📅 ' + whenLabel(f.when),
+        f.priceMax === 0 ? '💸 Gratis' : f.priceMax != null && '💸 Hasta ' + clp(f.priceMax),
+        f.text && '🔎 "' + f.text + '"',
+      ].filter(Boolean)
+      return f
+    }
+    const whenLabel = (w) => w.startsWith('dia:') ? 'El ' + DAY_LABEL[+w.slice(4)] : { hoy: 'Hoy', manana: 'Mañana', finde: 'Este finde', semana: 'Próximos 7 días' }[w]
+
+    function matches(e, f) {
+      if (f.comunas.length && !f.comunas.includes(e.comuna)) return false
+      if (f.genres.length && !f.genres.some((g) => e.genres?.includes(g))) return false
+      if (f.priceMax != null && (e.price_min ?? 0) > f.priceMax) return false
+      if (f.when) {
+        const [a, b] = range(f.when), s = new Date(e.starts_at), en = new Date(e.ends_at || s.getTime() + 5 * 3600e3)
+        if (!(s < b && en > a)) return false
+      }
+      if (f.text) {
+        const hay = norm([e.title, e.description, e.comuna, e.address, ...(e.genres || [])].join(' '))
+        if (!f.text.split(' ').every((w) => hay.includes(w))) return false
+      }
+      return true
     }
 
-    cargar()
+    // ---------------- Datos ----------------
+    // Eventos demo: misma lista que el seed de schema.sql, con fechas relativas a hoy.
+    const DEMO_RAW = [{"t":"Perreo Hasta Abajo","d":"Noche de reggaetón old school y nuevo, con DJ residente y happy hour hasta la 1.","day":"sab","h":"23:30","c":"Ñuñoa","a":"Av. Irarrázaval 3400","p":[8000,12000],"g":["reggaeton","urbano"],"e":18,"i":1},{"t":"Techno Bunker","d":"Line-up de techno industrial en galpón, sonido Funktion-One y visuales.","day":"sab","h":"23:59","c":"Santiago","a":"San Diego 1100","p":[15000,22000],"g":["techno","electronica"],"e":18,"i":2},{"t":"Cumbia en el Patio","d":"Cumbia chilena y sonidera en vivo con tres bandas. Patio techado.","day":"vie","h":"22:00","c":"Recoleta","a":"Pío Nono 200","p":[5000,7000],"g":["cumbia"],"e":18,"i":3},{"t":"After Office Terraza","d":"After office con vista a la cordillera, house suave y 2x1 en schops hasta las 21.","day":0,"h":"19:00","c":"Providencia","a":"Av. Providencia 2100","p":[0,0],"g":["house","pop"],"e":18,"i":4},{"t":"Noche de Salsa Dura","d":"Clase abierta de salsa a las 21 y luego baile social con orquesta.","day":"jue","h":"21:00","c":"Santiago","a":"Merced 500","p":[4000,6000],"g":["salsa","latino"],"e":18,"i":5},{"t":"Bachata Social Ñuñoa","d":"Social de bachata sensual y dominicana. Clase de nivel inicial incluida.","day":"vie","h":"21:30","c":"Ñuñoa","a":"Plaza Ñuñoa","p":[5000,5000],"g":["bachata","latino"],"e":18,"i":6},{"t":"Tocata Indie Bellavista","d":"Tres bandas emergentes de indie y post-punk local.","day":"sab","h":"21:00","c":"Providencia","a":"Constitución 40","p":[6000,8000],"g":["indie","rock"],"e":18,"i":7},{"t":"Trap & Drill Night","d":"Lo más sonado del trap chileno y argentino, con show en vivo de artista invitado.","day":"sab","h":"23:00","c":"San Miguel","a":"Gran Avenida 5000","p":[10000,15000],"g":["trap","urbano"],"e":18,"i":8},{"t":"Jazz en el Sótano","d":"Trío de jazz en vivo, cócteles de autor y ambiente íntimo.","day":"mie","h":"21:00","c":"Providencia","a":"Antonio Bellet 120","p":[7000,7000],"g":["jazz"],"e":18,"i":9},{"t":"Fiesta Ochentera","d":"Hits de los 80 y 90, concurso de disfraces con premios.","day":"vie","h":"23:00","c":"Las Condes","a":"Av. El Bosque Norte 500","p":[12000,15000],"g":["pop","retro"],"e":21,"i":10},{"t":"Rooftop House Sessions","d":"House y deep house al atardecer en rooftop. Cupos limitados.","day":"dom","h":"17:00","c":"Vitacura","a":"Av. Nueva Costanera 3800","p":[18000,25000],"g":["house","electronica"],"e":21,"i":11},{"t":"Karaoke Sin Vergüenza","d":"Karaoke abierto toda la noche, sin cover.","day":0,"h":"21:00","c":"Ñuñoa","a":"Av. Grecia 2000","p":[0,0],"g":["pop"],"e":18,"i":12},{"t":"Rock Nacional en Vivo","d":"Tributos a Los Prisioneros y Los Tres.","day":"sab","h":"22:00","c":"La Florida","a":"Av. Vicuña Mackenna 7100","p":[8000,10000],"g":["rock"],"e":18,"i":13},{"t":"Reggaetón Clásico Maipú","d":"Puro reggaetón 2005-2015, barra abierta hasta la 1 con entrada VIP.","day":"vie","h":"23:00","c":"Maipú","a":"Av. Pajaritos 2000","p":[6000,15000],"g":["reggaeton"],"e":18,"i":14},{"t":"Electrónica en la Fábrica","d":"Fiesta de electrónica progresiva en antigua fábrica textil.","day":"sab","h":"23:00","c":"Quinta Normal","a":"Av. Matucana 800","p":[12000,18000],"g":["electronica","techno"],"e":18,"i":15},{"t":"Cumbia Villera y Más","d":"Cumbia argentina, villera y chilena hasta que salga el sol.","day":"sab","h":"23:30","c":"Estación Central","a":"Av. Libertador Bernardo O'Higgins 3300","p":[5000,5000],"g":["cumbia"],"e":18,"i":16},{"t":"Noche Latina Las Condes","d":"Salsa, merengue, bachata y reggaetón. Clase de salsa gratis a las 22.","day":"vie","h":"22:00","c":"Las Condes","a":"Av. Apoquindo 4500","p":[10000,10000],"g":["latino","salsa","bachata"],"e":21,"i":17},{"t":"Indie Pop Party","d":"Indie pop, britpop y alternativo de los 2000.","day":"vie","h":"23:00","c":"Santiago","a":"Lastarria 90","p":[7000,9000],"g":["indie","pop"],"e":18,"i":18},{"t":"Open Mic Comedia + Fiesta","d":"Stand-up abierto y después fiesta con DJ de pop latino.","day":"jue","h":"20:30","c":"Providencia","a":"Av. Manuel Montt 400","p":[3000,3000],"g":["pop","latino"],"e":18,"i":19},{"t":"Techno al Aire Libre","d":"Fiesta diurna de techno melódico en parque privado.","day":"dom","h":"14:00","c":"Lo Barnechea","a":"Camino Farellones 1500","p":[20000,30000],"g":["techno","electronica"],"e":18,"i":20},{"t":"Fiesta Universitaria Macul","d":"Mechona extendida: reggaetón, cumbia y pop. Descuento con TNE.","day":"jue","h":"22:00","c":"Macul","a":"Av. Macul 3000","p":[3000,5000],"g":["reggaeton","cumbia","pop"],"e":18,"i":21},{"t":"Hip Hop Underground","d":"Batallas de freestyle y DJ set de boom bap.","day":"sab","h":"20:00","c":"Independencia","a":"Av. Independencia 1000","p":[4000,4000],"g":["hiphop","urbano"],"e":18,"i":22},{"t":"Noche de Boleros y Vino","d":"Boleros en vivo con degustación de vinos del Maipo.","day":"vie","h":"20:30","c":"La Reina","a":"Av. Larraín 6000","p":[15000,15000],"g":["bolero"],"e":18,"i":23},{"t":"Metal en el Galpón","d":"Cuatro bandas de metal nacional. Mosh pit garantizado.","day":"sab","h":"19:00","c":"San Joaquín","a":"Av. Santa Rosa 2500","p":[7000,10000],"g":["metal","rock"],"e":18,"i":24},{"t":"Pool Party Electrónica","d":"Fiesta en piscina con DJs de house y tech house. Lleva traje de baño.","day":"dom","h":"13:00","c":"Peñalolén","a":"Av. Grecia 8000","p":[15000,20000],"g":["house","electronica"],"e":18,"i":25},{"t":"Cumbia Sur Puente Alto","d":"Cumbia sureña y ranchera en vivo, ambiente familiar hasta las 22.","day":"dom","h":"16:00","c":"Puente Alto","a":"Av. Concha y Toro 1500","p":[0,0],"g":["cumbia","ranchera"],"e":0,"i":26},{"t":"K-Pop Dance Night","d":"Random play dance y fiesta K-pop toda la noche.","day":"sab","h":"20:00","c":"Santiago","a":"Av. Portugal 300","p":[6000,6000],"g":["kpop","pop"],"e":15,"i":27},{"t":"Reggaetón Rooftop Providencia","d":"Reggaetón y urbano latino en terraza con vista.","day":3,"h":"22:00","c":"Providencia","a":"Av. Nueva Providencia 1900","p":[10000,14000],"g":["reggaeton","urbano"],"e":21,"i":28},{"t":"Techno Miércoles","d":"Techno a mitad de semana, cover liberado antes de las 0.","day":"mie","h":"23:00","c":"Santiago","a":"Bombero Núñez 100","p":[0,5000],"g":["techno"],"e":18,"i":29},{"t":"Fiesta de Fin de Año Adelantada","d":"Cotillón, espumante y los éxitos del año en pop y reggaetón.","day":9,"h":"22:30","c":"Ñuñoa","a":"Av. José Pedro Alessandri 1200","p":[15000,20000],"g":["pop","reggaeton"],"e":18,"i":30}]
+    function buildDemo() {
+      const today = at(new Date()), dowMap = { dom: 0, lun: 1, mar: 2, mie: 3, jue: 4, vie: 5, sab: 6 }
+      return DEMO_RAW.map((e) => {
+        const off = typeof e.day === 'number' ? e.day : (dowMap[e.day] - today.getDay() + 7) % 7
+        const [hh, mm] = e.h.split(':').map(Number)
+        const start = at(addDays(today, off), hh, mm)
+        const [la, ln] = COMUNAS[e.c]
+        return {
+          id: 'demo-' + e.i, title: e.t, description: e.d, comuna: e.c, address: e.a,
+          starts_at: start.toISOString(), ends_at: new Date(start.getTime() + 5 * 3600e3).toISOString(),
+          lat: la + ((e.i * 37) % 11 - 5) * 0.0012, lng: ln + ((e.i * 53) % 11 - 5) * 0.0012,
+          price_min: e.p[0], price_max: e.p[1], genres: e.g, min_age: e.e || null,
+          tickets_url: '', image_url: '', status: 'published', source: 'seed',
+        }
+      })
+    }
+
+    const api = {
+      demoEvents: null,
+      async listPublic() {
+        const cutoff = new Date().toISOString()
+        if (DEMO) return (this.demoEvents ??= buildDemo()).filter((e) => e.status === 'published' && e.ends_at > cutoff)
+        const { data, error } = await sb.from('events').select('*').eq('status', 'published').gte('ends_at', cutoff).order('starts_at').limit(500)
+        if (error) throw error
+        return data
+      },
+    }
+
+    // ---------------- Estado y render ----------------
+    const state = { events: [], filters: parseQuery(''), view: 'list', favs: new Set() }
+    let map, markers
+
+    function emojiFor(e) { return GENRE_EMOJI[e.genres?.[0]] || '🎉' }
+    function thumbStyle(e) {
+      const img = safeUrl(e.image_url)
+      if (img) return `background-image:url('${encodeURI(img)}')`
+      const hue = [...(e.genres?.[0] || 'x')].reduce((a, c) => a + c.charCodeAt(0), 0) * 37 % 360
+      return `background:linear-gradient(135deg,hsl(${hue} 70% 30%),hsl(${(hue + 60) % 360} 70% 18%))`
+    }
+    function cardHtml(e) {
+      const free = !e.price_max
+      return `<article class="card" data-id="${esc(e.id)}">
+        <div class="thumb" style="${thumbStyle(e)}">${safeUrl(e.image_url) ? '' : emojiFor(e)}
+          <span class="when">${esc(fmtWhen(e.starts_at))}</span>
+          ${favButton(e)}
+        </div>
+        <div class="body">
+          <h3>${esc(e.title)}</h3>
+          <div class="meta">📍 ${esc(e.comuna)}${e.address ? ' · ' + esc(e.address) : ''}</div>
+          <div class="gtags">${(e.genres || []).map((g) => `<span>${esc(GENRE_LABEL[g] || g)}</span>`).join('')}</div>
+          <div class="price ${free ? 'free' : ''}">${esc(priceText(e))}</div>
+        </div>
+      </article>`
+    }
+    // se reemplaza en la parte de favoritos
+    let favButton = () => ''
+
+    function currentFilters() {
+      const f = structuredClone(state.filters)
+      const w = $('#fWhen').value, c = $('#fComuna').value, g = $('#fGenre').value, p = $('#fPrice').value
+      if (w) f.when = w
+      if (c) f.comunas = [c]
+      if (g) f.genres = [g]
+      if (p !== '') f.priceMax = +p
+      return f
+    }
+
+    function render() {
+      const f = currentFilters()
+      const list = state.events.filter((e) => matches(e, f) && (!state.onlyFavs || state.favs.has(e.id)))
+      $('#count').textContent = `${list.length} carrete${list.length === 1 ? '' : 's'}`
+      $('#understood').innerHTML = state.filters.labels.length ? 'Entendí: ' + state.filters.labels.map((l) => `<span class="tag">${esc(l)}</span>`).join('') : ''
+      $('#results').innerHTML = list.length ? list.map(cardHtml).join('') :
+        `<div class="empty">No encontré carretes con esos filtros 😕<br>Prueba con otra fecha o comuna.</div>`
+      renderQuickChips()
+      if (state.view === 'map') renderMap(list)
+    }
+
+    const QUICK = [
+      { id: 'hoy', label: 'Hoy', on: (f) => f.when === 'hoy', toggle: (f) => { f.when = f.when === 'hoy' ? '' : 'hoy' } },
+      { id: 'finde', label: 'Este finde', on: (f) => f.when === 'finde', toggle: (f) => { f.when = f.when === 'finde' ? '' : 'finde' } },
+      { id: 'gratis', label: 'Gratis', on: (f) => f.priceMax === 0, toggle: (f) => { f.priceMax = f.priceMax === 0 ? null : 0 } },
+      { id: 'lucas', label: 'Bajo 10 lucas', on: (f) => f.priceMax === 10000, toggle: (f) => { f.priceMax = f.priceMax === 10000 ? null : 10000 } },
+      ...['reggaeton', 'techno', 'cumbia', 'latino'].map((g) => ({ id: g, label: GENRE_LABEL[g], on: (f) => f.genres.includes(g), toggle: (f) => { f.genres = f.genres.includes(g) ? f.genres.filter((x) => x !== g) : [...f.genres, g] } })),
+    ]
+    function renderQuickChips() {
+      $('#quickChips').innerHTML = QUICK.map((c) => `<button type="button" class="chip ${c.on(state.filters) ? 'on' : ''}" data-chip="${c.id}">${c.label}</button>`).join('') +
+        `<button type="button" class="chip ${state.onlyFavs ? 'on' : ''} ${favButton({ id: '' }) ? '' : 'hidden'}" data-chip="favs">❤️ Mis favoritos</button>`
+    }
+    function relabel() {
+      // recalcula las etiquetas "Entendí" desde los filtros actuales
+      const f = state.filters
+      f.labels = [
+        ...f.comunas.map((c) => '📍 ' + c), ...f.genres.map((g) => '🎵 ' + GENRE_LABEL[g]), f.when && '📅 ' + whenLabel(f.when),
+        f.priceMax === 0 ? '💸 Gratis' : f.priceMax != null && '💸 Hasta ' + clp(f.priceMax), f.text && '🔎 "' + f.text + '"',
+      ].filter(Boolean)
+    }
+
+    function renderMap(list) {
+      if (!window.L) return
+      if (!map) {
+        map = L.map('map').setView([-33.45, -70.62], 11)
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap' }).addTo(map)
+        markers = L.layerGroup().addTo(map)
+      }
+      markers.clearLayers()
+      const pts = []
+      for (const e of list) {
+        const ll = e.lat != null ? [e.lat, e.lng] : COMUNAS[e.comuna]
+        if (!ll) continue
+        pts.push(ll)
+        L.marker(ll).addTo(markers).bindPopup(`<b>${esc(e.title)}</b><br>${esc(fmtWhen(e.starts_at))}<br>${esc(priceText(e))}<br><a href="#" data-open="${esc(e.id)}">Ver detalle</a>`)
+      }
+      setTimeout(() => { map.invalidateSize(); if (pts.length) map.fitBounds(pts, { padding: [30, 30], maxZoom: 14 }) }, 50)
+    }
+
+    function openDetail(id) {
+      const e = state.events.find((x) => x.id === id) || state.adminEvents?.find((x) => x.id === id)
+      if (!e) return
+      $('#dTitle').textContent = e.title
+      const tickets = safeUrl(e.tickets_url)
+      const mapsUrl = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`${e.address || ''}, ${e.comuna}, Chile`)
+      $('#dBody').innerHTML = `
+        <div class="detail-img" style="${thumbStyle(e)}">${safeUrl(e.image_url) ? '' : emojiFor(e)}</div>
+        <p>${esc(e.description || 'Sin descripción.')}</p>
+        <dl class="facts">
+          <dt>Cuándo</dt><dd>${esc(fmtWhen(e.starts_at))}${e.ends_at ? ' → ' + esc(fmtWhen(e.ends_at)) : ''}</dd>
+          <dt>Dónde</dt><dd>${esc(e.address || '')}${e.address ? ', ' : ''}${esc(e.comuna)} · <a href="${mapsUrl}" target="_blank" rel="noopener">Abrir mapa</a></dd>
+          <dt>Precio</dt><dd>${esc(priceText(e))}</dd>
+          <dt>Música</dt><dd>${(e.genres || []).map((g) => esc(GENRE_LABEL[g] || g)).join(', ') || '—'}</dd>
+          ${e.min_age ? `<dt>Edad</dt><dd>+${esc(e.min_age)}</dd>` : ''}
+        </dl>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          ${tickets ? `<a class="btn primary" href="${esc(tickets)}" target="_blank" rel="noopener">Ir a entradas ↗</a>` : ''}
+          ${favButton(e) ? `<button class="btn" data-fav="${esc(e.id)}">${state.favs.has(e.id) ? '❤️ En favoritos' : '🤍 Guardar'}</button>` : ''}
+        </div>`
+      $('#detailDlg').showModal()
+    }
+
+    // ---------------- Eventos de UI ----------------
+    function runSearch(text) {
+      state.filters = parseQuery(text)
+      for (const id of ['#fWhen', '#fComuna', '#fGenre', '#fPrice']) $(id).value = ''
+      render()
+    }
+    $('#searchForm').addEventListener('submit', (ev) => { ev.preventDefault(); runSearch($('#q').value) })
+    document.querySelectorAll('[data-example]').forEach((b) => b.addEventListener('click', () => { $('#q').value = b.dataset.example; runSearch(b.dataset.example) }))
+    for (const id of ['#fWhen', '#fComuna', '#fGenre', '#fPrice']) $(id).addEventListener('change', render)
+    $('#clearBtn').addEventListener('click', () => { $('#q').value = ''; state.onlyFavs = false; runSearch('') })
+    $('#quickChips').addEventListener('click', (ev) => {
+      const id = ev.target.closest('[data-chip]')?.dataset.chip
+      if (!id) return
+      if (id === 'favs') state.onlyFavs = !state.onlyFavs
+      else { QUICK.find((c) => c.id === id).toggle(state.filters); state.filters.text = ''; relabel() }
+      render()
+    })
+    $('#results').addEventListener('click', (ev) => {
+      if (ev.target.closest('[data-fav]')) return
+      const card = ev.target.closest('.card')
+      if (card) openDetail(card.dataset.id)
+    })
+    document.addEventListener('click', (ev) => {
+      const open = ev.target.closest('[data-open]')
+      if (open) { ev.preventDefault(); openDetail(open.dataset.open) }
+      if (ev.target.closest('[data-close]')) ev.target.closest('dialog').close()
+    })
+    document.querySelectorAll('dialog').forEach((d) => d.addEventListener('click', (ev) => { if (ev.target === d) d.close() }))
+    function setView(v) {
+      state.view = v
+      $('#vList').classList.toggle('on', v === 'list'); $('#vMap').classList.toggle('on', v === 'map')
+      $('#results').classList.toggle('hidden', v === 'map'); $('#map').classList.toggle('hidden', v !== 'map')
+      render()
+    }
+    $('#vList').addEventListener('click', () => setView('list'))
+    $('#vMap').addEventListener('click', () => setView('map'))
+
+    // ---------------- Arranque ----------------
+    $('#fComuna').insertAdjacentHTML('beforeend', Object.keys(COMUNAS).sort((a, b) => a.localeCompare(b, 'es')).map((c) => `<option>${esc(c)}</option>`).join(''))
+    $('#fGenre').insertAdjacentHTML('beforeend', Object.entries(GENRE_LABEL).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join(''))
+    if (DEMO) $('#demoBanner').classList.remove('hidden')
+
+    async function loadEvents() {
+      try { state.events = await api.listPublic() } catch (err) { console.error(err); toast('No pude cargar los eventos: ' + err.message) }
+      render()
+    }
+    loadEvents()
   </script>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" defer></script>
 </body>
 </html>
