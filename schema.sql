@@ -1,51 +1,12 @@
 -- Buscarrete: schema completo para Supabase
 -- Pégalo entero en el SQL Editor de tu proyecto (Database > SQL Editor) y ejecútalo una vez.
--- Incluye: tablas, triggers, RLS, bucket de flyers y 30 eventos de ejemplo con fechas relativas a hoy.
+-- Incluye: tablas, triggers, RLS (modo mock), bucket de flyers y 30 eventos de ejemplo con fechas relativas a hoy.
 
 
 create extension if not exists unaccent with schema extensions;
 
 -- ---------- Tipos ----------
-create type public.user_role as enum ('admin', 'usuario');
 create type public.event_status as enum ('draft', 'published');
-
--- ---------- Perfiles ----------
-create table public.profiles (
-  id uuid primary key references auth.users (id) on delete cascade,
-  display_name text,
-  role public.user_role not null default 'usuario',
-  created_at timestamptz not null default now()
-);
-
--- Crea el perfil automáticamente al registrarse
-create function public.handle_new_user()
-returns trigger
-language plpgsql
-security definer set search_path = ''
-as $$
-begin
-  insert into public.profiles (id, display_name)
-  values (new.id, coalesce(new.raw_user_meta_data ->> 'full_name', new.email));
-  return new;
-end;
-$$;
-
-create trigger on_auth_user_created
-  after insert on auth.users
-  for each row execute function public.handle_new_user();
-
--- Helper para RLS (security definer evita recursión sobre profiles)
-create function public.is_admin()
-returns boolean
-language sql
-stable
-security definer set search_path = ''
-as $$
-  select exists (
-    select 1 from public.profiles
-    where id = auth.uid() and role = 'admin'
-  );
-$$;
 
 -- ---------- Eventos ----------
 create table public.events (
@@ -87,6 +48,7 @@ create unique index events_dedupe_key_idx on public.events (dedupe_key) where de
 create function public.events_before_write()
 returns trigger
 language plpgsql
+security definer
 set search_path = public, extensions
 as $$
 begin
@@ -107,14 +69,6 @@ create trigger events_before_write
   before insert or update on public.events
   for each row execute function public.events_before_write();
 
--- ---------- Favoritos ----------
-create table public.favorites (
-  user_id uuid not null references auth.users (id) on delete cascade,
-  event_id uuid not null references public.events (id) on delete cascade,
-  created_at timestamptz not null default now(),
-  primary key (user_id, event_id)
-);
-
 -- ---------- Corridas del scraper ----------
 create table public.scrape_runs (
   id bigint generated always as identity primary key,
@@ -129,41 +83,20 @@ create table public.scrape_runs (
 );
 
 -- ---------- RLS ----------
-alter table public.profiles enable row level security;
+-- ⚠️ MODO MOCK: la app usa un login simulado (sin Supabase Auth), así que la
+-- escritura está abierta a la anon key. Cualquiera con la URL del proyecto podría
+-- editar eventos. Antes de producción: activar Supabase Auth, crear tabla de perfiles
+-- con rol y reemplazar estas políticas por "solo admin".
 alter table public.events enable row level security;
-alter table public.favorites enable row level security;
 alter table public.scrape_runs enable row level security;
 
--- profiles: cada uno ve el suyo; admin ve todos. Nadie se cambia el rol desde el cliente.
-create policy "profiles_select_own_or_admin" on public.profiles
-  for select using (id = auth.uid() or public.is_admin());
-create policy "profiles_update_own" on public.profiles
-  for update using (id = auth.uid()) with check (id = auth.uid());
--- el cliente solo puede editar display_name (el rol se cambia con service_role)
-revoke update on public.profiles from anon, authenticated;
-grant update (display_name) on public.profiles to authenticated;
+create policy "events_read_all_mock" on public.events for select using (true);
+create policy "events_insert_mock" on public.events for insert with check (true);
+create policy "events_update_mock" on public.events for update using (true) with check (true);
+create policy "events_delete_mock" on public.events for delete using (true);
 
--- events: público lee solo publicados (los pasados se filtran en la consulta); admin todo
-create policy "events_public_read" on public.events
-  for select using (status = 'published' or public.is_admin());
-create policy "events_admin_insert" on public.events
-  for insert with check (public.is_admin());
-create policy "events_admin_update" on public.events
-  for update using (public.is_admin()) with check (public.is_admin());
-create policy "events_admin_delete" on public.events
-  for delete using (public.is_admin());
-
--- favorites: solo los propios
-create policy "favorites_own_select" on public.favorites
-  for select using (user_id = auth.uid());
-create policy "favorites_own_insert" on public.favorites
-  for insert with check (user_id = auth.uid());
-create policy "favorites_own_delete" on public.favorites
-  for delete using (user_id = auth.uid());
-
--- scrape_runs: solo admin lee; escribe el script con service_role (salta RLS)
-create policy "scrape_runs_admin_read" on public.scrape_runs
-  for select using (public.is_admin());
+create policy "scrape_runs_read" on public.scrape_runs for select using (true);
+-- el scraper escribe con service_role (salta RLS)
 
 -- ---------- Storage: bucket de flyers ----------
 insert into storage.buckets (id, name, public)
@@ -172,10 +105,8 @@ on conflict (id) do nothing;
 
 create policy "flyers_public_read" on storage.objects
   for select using (bucket_id = 'flyers');
-create policy "flyers_admin_write" on storage.objects
-  for insert with check (bucket_id = 'flyers' and public.is_admin());
-create policy "flyers_admin_delete" on storage.objects
-  for delete using (bucket_id = 'flyers' and public.is_admin());
+create policy "flyers_upload_mock" on storage.objects
+  for insert with check (bucket_id = 'flyers');
 
 -- ---------- Seed: 30 eventos de ejemplo (fechas siempre próximas) ----------
 insert into public.events
@@ -213,5 +144,4 @@ values
   ('Fiesta de Fin de Año Adelantada', 'Cotillón, espumante y los éxitos del año en pop y reggaetón.', (((now() at time zone 'America/Santiago')::date + 9) + time '22:30') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + 9) + time '22:30') at time zone 'America/Santiago' + interval '5 hours', 'Ñuñoa', 'Av. José Pedro Alessandri 1200', -33.45570, -70.59390, 15000, 20000, '{pop,reggaeton}', 18, 'published', 'seed', 'seed://30')
 on conflict (source_url) do nothing;
 
--- Para hacerte admin (después de iniciar sesión una vez en la app):
--- update public.profiles set role = 'admin' where id = (select id from auth.users where email = 'TU-EMAIL');
+-- Para ser admin en la app, agrega tu email a ADMIN_EMAILS en index.html.
