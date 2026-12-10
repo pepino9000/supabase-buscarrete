@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buscarrete — Busca carrete, no excusas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#12051f}
+a{color:#ffd6ec;text-decoration:none}a:hover{color:#ffe14d}
+.glow{display:inline-block;transition:transform .25s ease,text-shadow .25s ease;transform-origin:center;cursor:default}
+.glow:hover{transform:scale(1.1) rotate(-1deg);text-shadow:0 0 6px #fff,0 0 20px #ff2d95,0 0 48px #ff2d95,0 0 90px #ff7a18}
+.card{transition:transform .25s ease,box-shadow .25s ease}.card:hover{transform:translateY(-6px);box-shadow:0 0 0 2px #ff2d95,0 20px 50px rgba(255,45,149,0.4)}
+.chip{transition:transform .2s ease,box-shadow .2s ease;cursor:default}.chip:hover{transform:scale(1.1);box-shadow:0 0 22px #ff2d95}
+.btn{transition:transform .2s ease;cursor:pointer}.btn:hover{transform:scale(1.08)}
+</style>
+</head>
+<body>
+<div style="min-height: 100vh; box-sizing: border-box; font-family: 'Fredoka', sans-serif; color: #fff; background: radial-gradient(circle at 50% 0%, #6a137f 0%, transparent 40%), radial-gradient(circle at 0% 45%, #3a0b6b 0%, transparent 35%), radial-gradient(circle at 100% 75%, #4a0e5c 0%, transparent 35%), #12051f">
+  <header style="position: relative; overflow: hidden; min-height: 760px; display: flex; flex-direction: column; background: #2a0a3d">
+    <div aria-hidden="true" style="position: absolute; inset: 0; background: url('https://images.unsplash.com/photo-1645730826845-cd2ddec9984f?auto=format&fit=crop&w=1920&q=80') center/cover no-repeat, #2a0a3d"></div>
+    <div aria-hidden="true" style="position: absolute; inset: 0; background: linear-gradient(180deg, rgba(18,5,31,0.55) 0%, rgba(18,5,31,0.35) 40%, rgba(18,5,31,0.8) 85%, #12051f 100%), radial-gradient(circle at 50% 40%, rgba(255,45,149,0.25) 0%, transparent 60%)"></div>
+    <div style="position: relative; width: 100%; max-width: 1160px; margin: 0 auto; box-sizing: border-box; padding: 28px 24px 72px; display: flex; flex-direction: column; gap: 72px">
+    <nav style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px">
+      <span class="glow" style="font-family: 'Bungee', sans-serif; font-size: 28px; color: #ffe14d; text-shadow: 0 0 4px #fff, 0 0 14px #ffb800, 0 0 30px #ff7a18">BUSCARRETE</span>
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 24px; font-size: 17px; font-weight: 600">
+        <a href="#como">Cómo funciona</a>
+        <a href="#eventos">Eventos</a>
+        <a href="#etiquetas">Etiquetas</a>
+        <a href="#premios">Premios</a>
+        <a href="#" class="btn" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 999px; background: linear-gradient(90deg, #ff7a18, #ff2d95); color: #fff; font-weight: 700; box-shadow: 0 0 18px #ff2d95">Entrar</a>
+      </div>
+    </nav>
+
+    <div style="display: flex; flex-direction: column; align-items: center; text-align: center; gap: 24px">
+      <span style="padding: 8px 16px; border-radius: 999px; border: 1px solid rgba(45,226,255,0.7); background: rgba(18,5,31,0.6); color: #2de2ff; font-size: 15px; font-weight: 600">Planes para salir, de a dos, en grupo o para ir a eventos</span>
+      <h1 class="glow" style="margin: 0; max-width: 960px; font-family: 'Bungee', sans-serif; font-size: clamp(48px, 8vw, 104px); line-height: 1; color: #fff; text-shadow: 0 0 6px #fff, 0 0 22px #ff2d95, 0 0 50px #ff2d95">BUSCA CARRETE, NO EXCUSAS</h1>
+      <p style="margin: 0; max-width: 640px; font-size: 22px; line-height: 1.45; color: #ffd6ec">Elige un plan, súmate a los motivados y cuando se junta la gente, se desbloquea el grupo. Sin presión, sin quedar como el único que se anotó.</p>
+      <div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 14px">
+        <a href="#" class="btn" style="display: inline-flex; align-items: center; min-height: 60px; padding: 0 32px; border-radius: 999px; background: #ffe14d; color: #12051f; font-family: 'Bungee', sans-serif; font-size: 20px; box-shadow: 0 0 28px #ffb800">BUSCAR CARRETE</a>
+        <a href="#como" class="btn" style="display: inline-flex; align-items: center; min-height: 60px; padding: 0 32px; border-radius: 999px; border: 2px solid #2de2ff; background: rgba(18,5,31,0.5); color: #2de2ff; font-family: 'Bungee', sans-serif; font-size: 20px; box-shadow: 0 0 18px rgba(45,226,255,0.45)">CÓMO FUNCIONA</a>
+      </div>
+    </div>
+    </div>
+  </header>
+
+  <div style="max-width: 1160px; margin: 0 auto; padding: 72px 24px 48px; display: flex; flex-direction: column; gap: 96px">
+
+    <section id="como" style="display: flex; flex-direction: column; gap: 32px">
+      <h2 class="glow" style="margin: 0; align-self: center; font-family: 'Bungee', sans-serif; font-size: 44px; color: #2de2ff; text-shadow: 0 0 18px rgba(45,226,255,0.8)">CÓMO FUNCIONA</h2>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px">
+        
+          <div class="card" style="padding: 28px; border-radius: 24px; background: #1d0a30; box-shadow: 0 0 0 1px rgba(255,255,255,0.12); display: flex; flex-direction: column; gap: 12px">
+            <span style="font-family: 'Bungee', sans-serif; font-size: 56px; line-height: 1; color: #ffe14d; text-shadow: 0 0 18px #ffe14d">1</span>
+            <h3 style="margin: 0; font-family: 'Bungee', sans-serif; font-size: 22px">Elige tus etiquetas</h3>
+            <p style="margin: 0; font-size: 17px; line-height: 1.45; color: #ffd6ec">Cuéntale a la gente qué tipo de carretero eres.</p>
+          </div>
+        
+          <div class="card" style="padding: 28px; border-radius: 24px; background: #1d0a30; box-shadow: 0 0 0 1px rgba(255,255,255,0.12); display: flex; flex-direction: column; gap: 12px">
+            <span style="font-family: 'Bungee', sans-serif; font-size: 56px; line-height: 1; color: #ff2d95; text-shadow: 0 0 18px #ff2d95">2</span>
+            <h3 style="margin: 0; font-family: 'Bungee', sans-serif; font-size: 22px">Haz swipe a planes</h3>
+            <p style="margin: 0; font-size: 17px; line-height: 1.45; color: #ffd6ec">Te tinca o pasas. Te sumas a los motivados sin compromiso.</p>
+          </div>
+        
+          <div class="card" style="padding: 28px; border-radius: 24px; background: #1d0a30; box-shadow: 0 0 0 1px rgba(255,255,255,0.12); display: flex; flex-direction: column; gap: 12px">
+            <span style="font-family: 'Bungee', sans-serif; font-size: 56px; line-height: 1; color: #2de2ff; text-shadow: 0 0 18px #2de2ff">3</span>
+            <h3 style="margin: 0; font-family: 'Bungee', sans-serif; font-size: 22px">Se desbloquea el grupo</h3>
+            <p style="margin: 0; font-size: 17px; line-height: 1.45; color: #ffd6ec">Cuando se junta la gente, aparece el grupo y a carretear.</p>
+          </div>
+        
+      </div>
+    </section>
+
+    <section style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px">
+      <div class="card" style="padding: 36px; border-radius: 28px; background: linear-gradient(135deg, #ff7a18, #ff2d95 60%, #7b2dff); display: flex; flex-direction: column; gap: 12px">
+        <h3 class="glow" style="margin: 0; font-family: 'Bungee', sans-serif; font-size: 40px; transform-origin: left center">EN GRUPO</h3>
+        <p style="margin: 0; font-size: 19px; line-height: 1.45">Cada plan tiene un mínimo de personas. Cuando se completa, se revela el link del grupo de WhatsApp para todos los motivados.</p>
+      </div>
+      <div class="card" style="padding: 36px; border-radius: 28px; background: linear-gradient(135deg, #7b2dff, #ff2d95 60%, #ff9be0); display: flex; flex-direction: column; gap: 12px">
+        <h3 class="glow" style="margin: 0; font-family: 'Bungee', sans-serif; font-size: 40px; transform-origin: left center">DE A DOS</h3>
+        <p style="margin: 0; font-size: 19px; line-height: 1.45">Te postulas al plan y quien lo creó elige a su compañía. El contacto solo se comparte cuando los dos dicen que sí.</p>
+      </div>
+    </section>
+
+    <section id="eventos" style="display: flex; flex-direction: column; gap: 32px">
+      <div style="display: flex; flex-direction: column; align-items: center; text-align: center; gap: 14px">
+        <h2 class="glow" style="margin: 0; font-family: 'Bungee', sans-serif; font-size: 44px; line-height: 1.1; color: #b6ff5c; text-shadow: 0 0 18px rgba(182,255,92,0.8)">BUSCA GRUPO PARA EVENTOS MASIVOS</h2>
+        <p style="margin: 0; max-width: 640px; font-size: 19px; line-height: 1.45; color: #ffd6ec">¿Tienes entrada y nadie con quién ir? Súmate al grupo del evento y llega acompañado.</p>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px">
+        
+          <div class="card" style="border-radius: 24px; overflow: hidden; background: #1d0a30; box-shadow: 0 0 0 1px rgba(255,255,255,0.12); display: flex; flex-direction: column">
+            <div style="height: 160px; background: linear-gradient(180deg, transparent 40%, rgba(29,10,48,0.9)), url('https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3?auto=format&fit=crop&w=800&q=80') center/cover no-repeat, linear-gradient(135deg, #ff2d95, #7b2dff)"></div>
+            <div style="padding: 20px 22px 22px; display: flex; flex-direction: column; gap: 8px">
+              <h3 class="glow" style="margin: 0; font-family: 'Bungee', sans-serif; font-size: 24px; line-height: 1.1; transform-origin: left center; text-shadow: 0 0 4px #fff, 0 0 14px #ff2d95">CONCIERTOS</h3>
+              <p style="margin: 0; font-size: 16px; line-height: 1.4; color: #ffd6ec">Encuentra con quién cantar en cancha o en galería.</p>
+            </div>
+          </div>
+        
+          <div class="card" style="border-radius: 24px; overflow: hidden; background: #1d0a30; box-shadow: 0 0 0 1px rgba(255,255,255,0.12); display: flex; flex-direction: column">
+            <div style="height: 160px; background: linear-gradient(180deg, transparent 40%, rgba(29,10,48,0.9)), url('https://images.unsplash.com/photo-1533174072545-7a4b6ad7a6c3?auto=format&fit=crop&w=800&q=80') center/cover no-repeat, linear-gradient(135deg, #ff7a18, #ffe14d)"></div>
+            <div style="padding: 20px 22px 22px; display: flex; flex-direction: column; gap: 8px">
+              <h3 class="glow" style="margin: 0; font-family: 'Bungee', sans-serif; font-size: 24px; line-height: 1.1; transform-origin: left center; text-shadow: 0 0 4px #fff, 0 0 14px #ff2d95">FESTIVALES</h3>
+              <p style="margin: 0; font-size: 16px; line-height: 1.4; color: #ffd6ec">Arma piño para todo el día de festival.</p>
+            </div>
+          </div>
+        
+          <div class="card" style="border-radius: 24px; overflow: hidden; background: #1d0a30; box-shadow: 0 0 0 1px rgba(255,255,255,0.12); display: flex; flex-direction: column">
+            <div style="height: 160px; background: linear-gradient(180deg, transparent 40%, rgba(29,10,48,0.9)), url('https://images.unsplash.com/photo-1504384308090-c894fdcc538d?auto=format&fit=crop&w=800&q=80') center/cover no-repeat, linear-gradient(135deg, #2de2ff, #7b2dff)"></div>
+            <div style="padding: 20px 22px 22px; display: flex; flex-direction: column; gap: 8px">
+              <h3 class="glow" style="margin: 0; font-family: 'Bungee', sans-serif; font-size: 24px; line-height: 1.1; transform-origin: left center; text-shadow: 0 0 4px #fff, 0 0 14px #ff2d95">HACKATONES</h3>
+              <p style="margin: 0; font-size: 16px; line-height: 1.4; color: #ffd6ec">Busca equipo o compañía para la maratón de código.</p>
+            </div>
+          </div>
+        
+          <div class="card" style="border-radius: 24px; overflow: hidden; background: #1d0a30; box-shadow: 0 0 0 1px rgba(255,255,255,0.12); display: flex; flex-direction: column">
+            <div style="height: 160px; background: linear-gradient(180deg, transparent 40%, rgba(29,10,48,0.9)), url('https://images.unsplash.com/photo-1766066015545-ab45d53dcf22?auto=format&fit=crop&w=800&q=80') center/cover no-repeat, linear-gradient(135deg, #ff9be0, #ff2d95)"></div>
+            <div style="padding: 20px 22px 22px; display: flex; flex-direction: column; gap: 8px">
+              <h3 class="glow" style="margin: 0; font-family: 'Bungee', sans-serif; font-size: 24px; line-height: 1.1; transform-origin: left center; text-shadow: 0 0 4px #fff, 0 0 14px #ff2d95">ANIME EXPO</h3>
+              <p style="margin: 0; font-size: 16px; line-height: 1.4; color: #ffd6ec">Junta gente para ir con cosplay o sin él.</p>
+            </div>
+          </div>
+        
+          <div class="card" style="border-radius: 24px; overflow: hidden; background: #1d0a30; box-shadow: 0 0 0 1px rgba(255,255,255,0.12); display: flex; flex-direction: column">
+            <div style="height: 160px; background: linear-gradient(180deg, transparent 40%, rgba(29,10,48,0.9)), url('https://images.unsplash.com/photo-1705593973313-75de7bf95b56?auto=format&fit=crop&w=800&q=80') center/cover no-repeat, linear-gradient(135deg, #b6ff5c, #2de2ff)"></div>
+            <div style="padding: 20px 22px 22px; display: flex; flex-direction: column; gap: 8px">
+              <h3 class="glow" style="margin: 0; font-family: 'Bungee', sans-serif; font-size: 24px; line-height: 1.1; transform-origin: left center; text-shadow: 0 0 4px #fff, 0 0 14px #ff2d95">PARTIDOS</h3>
+              <p style="margin: 0; font-size: 16px; line-height: 1.4; color: #ffd6ec">Vayan juntos al estadio o a verlo a un bar.</p>
+            </div>
+          </div>
+        
+          <div class="card" style="border-radius: 24px; overflow: hidden; background: #1d0a30; box-shadow: 0 0 0 1px rgba(255,255,255,0.12); display: flex; flex-direction: column">
+            <div style="height: 160px; background: linear-gradient(180deg, transparent 40%, rgba(29,10,48,0.9)), url('https://images.unsplash.com/photo-1527224857830-43a7acc85260?auto=format&fit=crop&w=800&q=80') center/cover no-repeat, linear-gradient(135deg, #ffe14d, #ff2d95)"></div>
+            <div style="padding: 20px 22px 22px; display: flex; flex-direction: column; gap: 8px">
+              <h3 class="glow" style="margin: 0; font-family: 'Bungee', sans-serif; font-size: 24px; line-height: 1.1; transform-origin: left center; text-shadow: 0 0 4px #fff, 0 0 14px #ff2d95">STAND-UP</h3>
+              <p style="margin: 0; font-size: 16px; line-height: 1.4; color: #ffd6ec">Ríete en grupo, que es más divertido.</p>
+            </div>
+          </div>
+        
+      </div>
+    </section>
+
+    <section id="etiquetas" style="display: flex; flex-direction: column; align-items: center; text-align: center; gap: 24px">
+      <h2 class="glow" style="margin: 0; font-family: 'Bungee', sans-serif; font-size: 44px; color: #ffe14d; text-shadow: 0 0 18px #ffb800">¿QUÉ TIPO DE CARRETERO ERES?</h2>
+      <p style="margin: 0; max-width: 620px; font-size: 19px; line-height: 1.45; color: #ffd6ec">Elige tus etiquetas y deja que la gente las valide. Solo suman, nunca restan.</p>
+      <div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; max-width: 900px">
+        
+          <span class="chip" style="padding: 12px 20px; border-radius: 999px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,45,149,0.7); font-size: 18px; font-weight: 600">Bueno pa’ pegarse el show</span>
+        
+          <span class="chip" style="padding: 12px 20px; border-radius: 999px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,45,149,0.7); font-size: 18px; font-weight: 600">Bueno pa’ los juegos de mesa</span>
+        
+          <span class="chip" style="padding: 12px 20px; border-radius: 999px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,45,149,0.7); font-size: 18px; font-weight: 600">Con más cuentos que Papelucho</span>
+        
+          <span class="chip" style="padding: 12px 20px; border-radius: 999px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,45,149,0.7); font-size: 18px; font-weight: 600">Bueno pa’l copete</span>
+        
+          <span class="chip" style="padding: 12px 20px; border-radius: 999px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,45,149,0.7); font-size: 18px; font-weight: 600">Rey de los tequilazos</span>
+        
+          <span class="chip" style="padding: 12px 20px; border-radius: 999px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,45,149,0.7); font-size: 18px; font-weight: 600">Activador de pasos prohibidos</span>
+        
+          <span class="chip" style="padding: 12px 20px; border-radius: 999px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,45,149,0.7); font-size: 18px; font-weight: 600">Bueno pa’l bajón</span>
+        
+          <span class="chip" style="padding: 12px 20px; border-radius: 999px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,45,149,0.7); font-size: 18px; font-weight: 600">El último en irse</span>
+        
+          <span class="chip" style="padding: 12px 20px; border-radius: 999px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,45,149,0.7); font-size: 18px; font-weight: 600">DJ no oficial</span>
+        
+      </div>
+    </section>
+
+    <section id="premios" style="display: flex; flex-direction: column; gap: 32px">
+      <h2 class="glow" style="margin: 0; align-self: center; text-align: center; font-family: 'Bungee', sans-serif; font-size: 44px; color: #ff2d95; text-shadow: 0 0 8px #fff, 0 0 24px #ff2d95">SUBE DE NIVEL, GANA PREMIOS</h2>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px">
+        
+          <div class="card" style="padding: 28px; border-radius: 24px; background: #1d0a30; box-shadow: 0 0 0 1px rgba(255,255,255,0.12); display: flex; flex-direction: column; gap: 10px">
+            <span style="font-family: 'Bungee', sans-serif; font-size: 34px; color: #2de2ff; text-shadow: 0 0 16px #2de2ff">NV.1</span>
+            <span style="font-size: 15px; color: #ffd6ec">3 votos en una etiqueta</span>
+            <span style="font-size: 20px; font-weight: 700">Descuento en locales partner</span>
+          </div>
+        
+          <div class="card" style="padding: 28px; border-radius: 24px; background: #1d0a30; box-shadow: 0 0 0 1px rgba(255,255,255,0.12); display: flex; flex-direction: column; gap: 10px">
+            <span style="font-family: 'Bungee', sans-serif; font-size: 34px; color: #ffe14d; text-shadow: 0 0 16px #ffe14d">NV.2</span>
+            <span style="font-size: 15px; color: #ffd6ec">8 votos en una etiqueta</span>
+            <span style="font-size: 20px; font-weight: 700">Entrada o ronda gratis</span>
+          </div>
+        
+          <div class="card" style="padding: 28px; border-radius: 24px; background: #1d0a30; box-shadow: 0 0 0 1px rgba(255,255,255,0.12); display: flex; flex-direction: column; gap: 10px">
+            <span style="font-family: 'Bungee', sans-serif; font-size: 34px; color: #ff2d95; text-shadow: 0 0 16px #ff2d95">NV.3</span>
+            <span style="font-size: 15px; color: #ffd6ec">16 votos en una etiqueta</span>
+            <span style="font-size: 20px; font-weight: 700">Acceso VIP</span>
+          </div>
+        
+      </div>
+    </section>
+
+    <section style="padding: 56px 32px; border-radius: 32px; background: linear-gradient(135deg, #ff7a18, #ff2d95 50%, #7b2dff); display: flex; flex-direction: column; align-items: center; text-align: center; gap: 20px; box-shadow: 0 0 60px rgba(255,45,149,0.45)">
+      <h2 class="glow" style="margin: 0; font-family: 'Bungee', sans-serif; font-size: clamp(36px, 5vw, 60px); line-height: 1.05">¿Y? ¿TE TINCA?</h2>
+      <p style="margin: 0; font-size: 20px">Entra, elige tus etiquetas y súmate al primer plan.</p>
+      <a href="#" class="btn" style="display: inline-flex; align-items: center; min-height: 60px; padding: 0 36px; border-radius: 999px; background: #12051f; color: #ffe14d; font-family: 'Bungee', sans-serif; font-size: 20px">BUSCAR CARRETE</a>
+    </section>
+
+    <footer style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: 15px; color: #ffd6ec">
+      <span>Buscarrete · Hecho en la hackatón de Supabase</span>
+      <span>Postgres + Realtime</span>
+    </footer>
+  </div>
+</div>
+</body>
+</html>
