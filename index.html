@@ -89,6 +89,25 @@
     .facts dd { margin: 0; }
     footer { color: var(--muted); font-size: .85rem; border-top: 1px solid var(--line); padding: 20px 0 40px; }
     .hidden { display: none !important; }
+    .field { display: flex; flex-direction: column; gap: 4px; font-size: .9rem; }
+    .field label { color: var(--muted); }
+    .field.auto input, .field.auto select, .field.auto textarea { border-color: var(--warn); }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .form-grid .full { grid-column: 1 / -1; }
+    .assist { background: var(--panel-2); border: 1px dashed var(--line); border-radius: 12px; padding: 12px; margin-bottom: 16px; }
+    .assist p { margin: 0 0 8px; font-size: .88rem; color: var(--muted); }
+    .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+    table.admin { width: 100%; border-collapse: collapse; font-size: .92rem; margin-bottom: 40px; }
+    table.admin th, table.admin td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+    table.admin th { color: var(--muted); font-weight: 500; }
+    .pill { display: inline-block; border-radius: 999px; padding: 1px 10px; font-size: .78rem; font-weight: 600; }
+    .pill.published { background: #123b2f; color: var(--ok); }
+    .pill.draft { background: #3b3112; color: var(--warn); }
+    .admin-head { display: flex; align-items: center; gap: 12px; padding: 28px 0 16px; flex-wrap: wrap; }
+    .admin-head h1 { margin: 0; font-size: 1.6rem; flex: 1; }
+    .user-menu { display: flex; align-items: center; gap: 8px; font-size: .9rem; }
+    .user-menu .who { color: var(--muted); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    @media (max-width: 640px) { .form-grid { grid-template-columns: 1fr; } .user-menu .who { display: none; } table.admin .hide-sm { display: none; } }
     .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 18px; z-index: 3000; }
   </style>
 </head>
@@ -154,6 +173,20 @@
     <div id="map" class="hidden"></div>
   </main>
 
+  <main id="viewAdmin" class="wrap hidden">
+    <div class="admin-head">
+      <h1>Panel admin</h1>
+      <select id="aFilter" aria-label="Filtrar">
+        <option value="">Todos</option><option value="published">Publicados</option><option value="draft">Borradores</option><option value="past">Pasados</option>
+      </select>
+      <button class="btn primary" id="newEventBtn" type="button">+ Nuevo evento</button>
+    </div>
+    <table class="admin">
+      <thead><tr><th>Evento</th><th class="hide-sm">Fecha</th><th class="hide-sm">Comuna</th><th class="hide-sm">Fuente</th><th>Estado</th><th></th></tr></thead>
+      <tbody id="adminRows"></tbody>
+    </table>
+  </main>
+
   <footer class="wrap">
     Buscarrete · Los datos de cada evento son referenciales; confirma siempre en el link de entradas.
   </footer>
@@ -161,6 +194,50 @@
   <dialog id="detailDlg">
     <div class="dlg-head"><h2 id="dTitle"></h2><button class="x" data-close aria-label="Cerrar">×</button></div>
     <div class="dlg-body" id="dBody"></div>
+  </dialog>
+
+  <dialog id="loginDlg">
+    <div class="dlg-head"><h2>Entrar</h2><button class="x" data-close aria-label="Cerrar">×</button></div>
+    <div class="dlg-body">
+      <form id="loginForm">
+        <p class="meta" style="margin-top:0">Login simulado: escribe cualquier correo y entras. Los correos de la lista de admins (o que empiecen con <b>admin@</b>) ven el panel de eventos.</p>
+        <div class="field"><label for="loginEmail">Correo</label><input id="loginEmail" type="email" required placeholder="tu@correo.cl" /></div>
+        <div class="actions"><button class="btn primary" type="submit">Entrar</button></div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="eventDlg">
+    <div class="dlg-head"><h2 id="eTitle">Nuevo evento</h2><button class="x" data-close aria-label="Cerrar">×</button></div>
+    <div class="dlg-body">
+      <div class="assist">
+        <p>✨ Pega el texto de un post (Instagram, WhatsApp, ticketera) y completo lo que pueda. Los campos que rellené quedan marcados en amarillo: revísalos antes de publicar.</p>
+        <textarea id="assistText" rows="4" style="width:100%;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px" placeholder="🔥 PERREO MASIVO 🔥 Sábado 20 de diciembre desde las 23:00 en Av. Irarrázaval 3400, Ñuñoa. Entradas $8.000 en passline.com/..."></textarea>
+        <div class="actions" style="margin-top:8px"><button class="btn small" type="button" id="assistBtn">Autocompletar</button></div>
+      </div>
+      <form id="eventForm" class="form-grid">
+        <input type="hidden" name="id" />
+        <div class="field full"><label>Título *</label><input name="title" required maxlength="140" /></div>
+        <div class="field full"><label>Descripción</label><textarea name="description" rows="3"></textarea></div>
+        <div class="field"><label>Inicio *</label><input name="starts_at" type="datetime-local" required /></div>
+        <div class="field"><label>Término</label><input name="ends_at" type="datetime-local" /></div>
+        <div class="field"><label>Comuna *</label><select name="comuna" required></select></div>
+        <div class="field"><label>Dirección</label><input name="address" /></div>
+        <div class="field"><label>Precio mínimo (CLP)</label><input name="price_min" type="number" min="0" step="500" placeholder="0 = gratis" /></div>
+        <div class="field"><label>Precio máximo (CLP)</label><input name="price_max" type="number" min="0" step="500" /></div>
+        <div class="field full"><label>Géneros (separados por coma)</label><input name="genres" placeholder="reggaeton, urbano" /></div>
+        <div class="field"><label>Edad mínima</label><input name="min_age" type="number" min="0" max="99" /></div>
+        <div class="field"><label>Estado</label><select name="status"><option value="draft">Borrador</option><option value="published">Publicado</option></select></div>
+        <div class="field full"><label>Link de entradas</label><input name="tickets_url" type="url" placeholder="https://" /></div>
+        <div class="field full"><label>Flyer (imagen)</label><input name="flyer" type="file" accept="image/*" /><input name="image_url" type="url" placeholder="…o pega la URL de una imagen" /></div>
+        <div class="actions full">
+          <button class="btn danger hidden" type="button" id="deleteBtn">Eliminar</button>
+          <div class="spacer"></div>
+          <button class="btn" type="button" data-close>Cancelar</button>
+          <button class="btn primary" type="submit">Guardar</button>
+        </div>
+      </form>
+    </div>
   </dialog>
 
   <script type="module">
@@ -173,6 +250,9 @@
     // ============================================================
     const SUPABASE_URL = 'https://TU-PROYECTO.supabase.co'
     const SUPABASE_ANON_KEY = 'TU-ANON-KEY'
+    // Login simulado (MOCK): estos correos entran como admin.
+    // También cualquier correo que empiece con "admin@", para probar.
+    const ADMIN_EMAILS = ['tu@correo.cl']
 
     const DEMO = SUPABASE_URL.includes('TU-PROYECTO') || SUPABASE_ANON_KEY.startsWith('TU-')
     const sb = DEMO ? null : createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
@@ -204,7 +284,7 @@
     const $ = (s) => document.querySelector(s)
     const norm = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
-    const safeUrl = (u) => /^https?:\/\//i.test(u || '') ? u : ''
+    const safeUrl = (u) => /^(https?:\/\/|blob:)/i.test(u || '') ? u : ''
     const clp = (n) => '$' + Number(n).toLocaleString('es-CL')
     const fmtWhen = (iso) => new Date(iso).toLocaleString('es-CL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'America/Santiago' })
     const priceText = (e) => {
@@ -230,6 +310,10 @@
         const fri = addDays(today, 5 - dow)
         return [at(fri, 18), at(addDays(fri, 3), 6)]
       }
+      if (kind?.startsWith('fecha:')) {
+        const [y, m, d] = kind.slice(6).split('-').map(Number), [a, b] = nightOf(new Date(y, m - 1, d))
+        return [a < now ? now : a, b]
+      }
       if (kind?.startsWith('dia:')) {
         const target = +kind.slice(4), diff = (target - today.getDay() + 7) % 7
         const [a, b] = nightOf(addDays(today, diff))
@@ -237,6 +321,23 @@
       }
       return null
     }
+
+    // Fecha explícita en texto normalizado: "20 de diciembre", "20/12", "sabado 20"
+    const MONTHS = { ene: 0, feb: 1, mar: 2, abr: 3, may: 4, jun: 5, jul: 6, ago: 7, sep: 8, oct: 9, nov: 10, dic: 11 }
+    function parseDate(t) {
+      const now = new Date(), today = at(now)
+      let d = null, explicitYear = false
+      const m1 = t.match(/\b(\d{1,2})\s*(?:de\s+)?(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)[a-z]*\b/)
+      const m2 = t.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/)
+      const m3 = t.match(/\b(?:domingo|lunes|martes|miercoles|jueves|viernes|sabado)\s+(\d{1,2})\b(?!\s*(?::|hrs?|h\b|horas|am|pm))/)
+      if (m1) d = new Date(now.getFullYear(), MONTHS[m1[2]], +m1[1])
+      else if (m2) { explicitYear = !!m2[3]; d = new Date(m2[3] ? (+m2[3] < 100 ? 2000 + +m2[3] : +m2[3]) : now.getFullYear(), +m2[2] - 1, +m2[1]) }
+      else if (m3) { d = new Date(now.getFullYear(), now.getMonth(), +m3[1]); if (d < today) d.setMonth(d.getMonth() + 1) }
+      if (d && isNaN(d)) return null
+      if (d && !explicitYear && d < addDays(today, -1)) d.setFullYear(d.getFullYear() + 1)
+      return d
+    }
+    const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
     // ---------------- Buscador en lenguaje natural ----------------
     // Interpreta el texto con reglas. Devuelve filtros estructurados + etiquetas para mostrar.
@@ -251,7 +352,9 @@
       // géneros
       for (const [g, syns] of Object.entries(GENRES)) if (syns.some((s) => t.includes(' ' + s + ' ') || t.includes(' ' + s + 's '))) f.genres.push(g)
       // cuándo
-      if (/ (hoy|esta noche|ahora) /.test(t)) f.when = 'hoy'
+      const explicit = parseDate(t)
+      if (explicit) f.when = 'fecha:' + ymd(explicit)
+      else if (/ (hoy|esta noche|ahora) /.test(t)) f.when = 'hoy'
       else if (/ pasado manana /.test(t)) f.when = 'dia:' + ((new Date().getDay() + 2) % 7)
       else if (/ manana /.test(t)) f.when = 'manana'
       else if (/ (finde|fin de semana|fds) /.test(t)) f.when = 'finde'
@@ -280,7 +383,7 @@
       ].filter(Boolean)
       return f
     }
-    const whenLabel = (w) => w.startsWith('dia:') ? 'El ' + DAY_LABEL[+w.slice(4)] : { hoy: 'Hoy', manana: 'Mañana', finde: 'Este finde', semana: 'Próximos 7 días' }[w]
+    const whenLabel = (w) => w.startsWith('fecha:') ? new Date(w.slice(6) + 'T12:00').toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' }) : w.startsWith('dia:') ? 'El ' + DAY_LABEL[+w.slice(4)] : { hoy: 'Hoy', manana: 'Mañana', finde: 'Este finde', semana: 'Próximos 7 días' }[w]
 
     function matches(e, f) {
       if (f.comunas.length && !f.comunas.includes(e.comuna)) return false
@@ -476,6 +579,247 @@
     $('#vList').addEventListener('click', () => setView('list'))
     $('#vMap').addEventListener('click', () => setView('map'))
 
+    // ---------------- Sesión, favoritos y admin (capa de datos) ----------------
+    const LS_FAVS = 'buscarrete.favs.', LS_USER = 'buscarrete.user'
+    const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } }
+    const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} }
+
+    Object.assign(api, {
+      // Login MOCK: no hay verificación, el correo se guarda en el navegador.
+      async getUser() { return lsGet(LS_USER, null) },
+      async signIn(email) {
+        email = email.trim().toLowerCase()
+        const user = { id: email, email, role: ADMIN_EMAILS.map((e) => e.toLowerCase()).includes(email) || email.startsWith('admin@') ? 'admin' : 'usuario' }
+        lsSet(LS_USER, user)
+        return user
+      },
+      async signOut() { try { localStorage.removeItem(LS_USER) } catch {} },
+      // Favoritos guardados en el navegador, por correo
+      async listFavs() { return lsGet(LS_FAVS + state.user.email, []) },
+      async setFav(eventId, on) {
+        const k = LS_FAVS + state.user.email, s = new Set(lsGet(k, []))
+        on ? s.add(eventId) : s.delete(eventId)
+        lsSet(k, [...s])
+      },
+      async listAdmin() {
+        if (DEMO) return (this.demoEvents ??= buildDemo()).slice().sort((a, b) => b.starts_at.localeCompare(a.starts_at))
+        const { data, error } = await sb.from('events').select('*').order('starts_at', { ascending: false }).limit(1000)
+        if (error) throw error
+        return data
+      },
+      async saveEvent(row) {
+        if (DEMO) {
+          this.demoEvents ??= buildDemo()
+          if (!row.id) row.id = 'demo-' + crypto.randomUUID()
+          const i = this.demoEvents.findIndex((e) => e.id === row.id)
+          const full = { ...(this.demoEvents[i] || { source: 'admin' }), ...row }
+          i >= 0 ? (this.demoEvents[i] = full) : this.demoEvents.push(full)
+          return full
+        }
+        const { id, ...fields } = row
+        const q = id ? sb.from('events').update(fields).eq('id', id) : sb.from('events').insert({ ...fields, source: 'admin' })
+        const { data, error } = await q.select().single()
+        if (error) throw error
+        return data
+      },
+      async deleteEvent(id) {
+        if (DEMO) { this.demoEvents = this.demoEvents.filter((e) => e.id !== id); return }
+        const { error } = await sb.from('events').delete().eq('id', id)
+        if (error) throw error
+      },
+      async uploadFlyer(file) {
+        if (DEMO) return URL.createObjectURL(file)
+        const path = `${Date.now()}-${file.name.replace(/[^\w.-]+/g, '_')}`
+        const { error } = await sb.storage.from('flyers').upload(path, file, { contentType: file.type })
+        if (error) throw error
+        return sb.storage.from('flyers').getPublicUrl(path).data.publicUrl
+      },
+    })
+
+    // ---------------- Auth en la UI ----------------
+    function renderAuth() {
+      const u = state.user
+      $('#authArea').innerHTML = !u ? `<button class="btn small" id="loginBtn" type="button">Entrar</button>` :
+        `<div class="user-menu"><span class="who">${esc(u.email)}</span>
+          ${u.role === 'admin' ? `<a class="btn small" href="${location.hash === '#/admin' ? '#/' : '#/admin'}">${location.hash === '#/admin' ? 'Ver sitio' : 'Panel admin'}</a>` : ''}
+          <button class="btn small" id="logoutBtn" type="button">Salir</button></div>`
+    }
+    favButton = (e) => state.user ? `<button class="fav" type="button" data-fav="${esc(e.id)}" aria-label="Favorito">${state.favs.has(e.id) ? '❤️' : '🤍'}</button>` : ''
+
+    async function refreshUser() {
+      state.user = await api.getUser()
+      state.favs = new Set(state.user ? await api.listFavs().catch(() => []) : [])
+      if (!state.user) state.onlyFavs = false
+      renderAuth(); route()
+    }
+
+    $('#authArea').addEventListener('click', async (ev) => {
+      if (ev.target.id === 'loginBtn') { $('#loginDlg').showModal(); $('#loginEmail').focus() }
+      if (ev.target.id === 'logoutBtn') { await api.signOut(); if (location.hash === '#/admin') history.replaceState(null, '', '#/'); refreshUser() }
+    })
+    $('#loginForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault()
+      const user = await api.signIn($('#loginEmail').value)
+      $('#loginDlg').close(); $('#loginForm').reset()
+      await refreshUser()
+      toast(user.role === 'admin' ? 'Entraste como admin 🛠️' : 'Listo, ya puedes guardar favoritos ❤️')
+    })
+
+    document.addEventListener('click', async (ev) => {
+      const b = ev.target.closest('[data-fav]')
+      if (!b || !state.user) return
+      ev.stopPropagation()
+      const id = b.dataset.fav, on = !state.favs.has(id)
+      on ? state.favs.add(id) : state.favs.delete(id)
+      render()
+      if ($('#detailDlg').open) openDetail(id)
+      try { await api.setFav(id, on) } catch (err) {
+        on ? state.favs.delete(id) : state.favs.add(id); render(); toast('No pude guardar el favorito: ' + err.message)
+      }
+    })
+
+    // ---------------- Panel admin ----------------
+    const toLocalInput = (iso) => { if (!iso) return ''; const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16) }
+    async function renderAdmin() {
+      try { state.adminEvents = await api.listAdmin() } catch (err) { return toast('No pude cargar eventos: ' + err.message) }
+      const f = $('#aFilter').value, now = new Date().toISOString()
+      const rows = state.adminEvents.filter((e) => !f || (f === 'past' ? (e.ends_at || e.starts_at) < now : e.status === f && (e.ends_at || e.starts_at) >= now))
+      $('#adminRows').innerHTML = rows.map((e) => `<tr>
+          <td><a href="#" data-open="${esc(e.id)}">${esc(e.title)}</a></td>
+          <td class="hide-sm">${esc(fmtWhen(e.starts_at))}</td>
+          <td class="hide-sm">${esc(e.comuna)}</td>
+          <td class="hide-sm">${esc(e.source || '')}</td>
+          <td><span class="pill ${esc(e.status)}">${e.status === 'published' ? 'Publicado' : 'Borrador'}</span></td>
+          <td style="white-space:nowrap">
+            <button class="btn small" data-toggle="${esc(e.id)}">${e.status === 'published' ? 'Despublicar' : 'Publicar'}</button>
+            <button class="btn small" data-edit="${esc(e.id)}">Editar</button>
+          </td></tr>`).join('') || `<tr><td colspan="6" class="empty">No hay eventos.</td></tr>`
+    }
+    $('#aFilter').addEventListener('change', renderAdmin)
+    $('#adminRows').addEventListener('click', async (ev) => {
+      const t = ev.target.closest('[data-toggle]'), ed = ev.target.closest('[data-edit]')
+      if (t) {
+        const e = state.adminEvents.find((x) => x.id === t.dataset.toggle)
+        try { await api.saveEvent({ id: e.id, status: e.status === 'published' ? 'draft' : 'published' }); await renderAdmin(); loadEvents() }
+        catch (err) { toast('No pude cambiar el estado: ' + err.message) }
+      }
+      if (ed) openEventForm(state.adminEvents.find((x) => x.id === ed.dataset.edit))
+    })
+    $('#newEventBtn').addEventListener('click', () => openEventForm(null))
+
+    const form = $('#eventForm')
+    form.comuna.innerHTML = Object.keys(COMUNAS).sort((a, b) => a.localeCompare(b, 'es')).map((c) => `<option>${esc(c)}</option>`).join('')
+    function openEventForm(e) {
+      form.reset(); $('#assistText').value = ''
+      form.querySelectorAll('.field.auto').forEach((x) => x.classList.remove('auto'))
+      $('#eTitle').textContent = e ? 'Editar evento' : 'Nuevo evento'
+      $('#deleteBtn').classList.toggle('hidden', !e)
+      const v = e || { status: 'draft', comuna: 'Santiago' }
+      for (const k of ['id', 'title', 'description', 'comuna', 'address', 'price_min', 'price_max', 'min_age', 'status', 'tickets_url']) form[k].value = v[k] ?? ''
+      form.image_url.value = v.image_url?.startsWith('blob:') ? '' : v.image_url ?? ''
+      form.genres.value = (v.genres || []).join(', ')
+      form.starts_at.value = toLocalInput(v.starts_at); form.ends_at.value = toLocalInput(v.ends_at)
+      state.editing = e
+      $('#eventDlg').showModal()
+    }
+
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault()
+      const fd = new FormData(form), num = (k) => fd.get(k) === '' ? null : Number(fd.get(k))
+      const row = {
+        title: fd.get('title').trim(), description: fd.get('description').trim() || null,
+        starts_at: new Date(fd.get('starts_at')).toISOString(),
+        ends_at: fd.get('ends_at') ? new Date(fd.get('ends_at')).toISOString() : null,
+        comuna: fd.get('comuna'), address: fd.get('address').trim() || null,
+        price_min: num('price_min'), price_max: num('price_max'), min_age: num('min_age'),
+        genres: fd.get('genres').split(',').map((g) => norm(g).trim()).filter(Boolean),
+        status: fd.get('status'), tickets_url: fd.get('tickets_url').trim() || null, image_url: fd.get('image_url').trim() || null,
+      }
+      if (fd.get('id')) row.id = fd.get('id')
+      if (row.price_min != null && row.price_max == null) row.price_max = row.price_min
+      if (row.price_max != null && row.price_min == null) row.price_min = 0
+      if (row.price_min > row.price_max) return toast('El precio mínimo no puede ser mayor que el máximo')
+      if (row.ends_at && row.ends_at < row.starts_at) return toast('El término no puede ser antes del inicio')
+      // posición en el mapa: centro de la comuna si es nuevo o cambió de comuna
+      if (!state.editing || state.editing.comuna !== row.comuna || state.editing.lat == null) [row.lat, row.lng] = COMUNAS[row.comuna]
+      try {
+        const file = form.flyer.files[0]
+        if (file) row.image_url = await api.uploadFlyer(file)
+        await api.saveEvent(row)
+        $('#eventDlg').close(); toast('Evento guardado ✅')
+        await renderAdmin(); loadEvents()
+      } catch (err) { toast('No pude guardar: ' + err.message) }
+    })
+    $('#deleteBtn').addEventListener('click', async () => {
+      const e = state.editing
+      if (!e || !confirm(`¿Eliminar "${e.title}"? No se puede deshacer.`)) return
+      try { await api.deleteEvent(e.id); $('#eventDlg').close(); toast('Evento eliminado'); await renderAdmin(); loadEvents() }
+      catch (err) { toast('No pude eliminar: ' + err.message) }
+    })
+
+    // ---------------- Autocompletar desde texto (reglas, sin IA todavía) ----------------
+    function extractEvent(raw) {
+      const text = raw.trim(), t = norm(text), out = {}
+      const firstLine = text.split('\n').map((l) => l.replace(/\p{Extended_Pictographic}|️/gu, '').trim()).find(Boolean)
+      if (firstLine) out.title = firstLine.slice(0, 140)
+      out.description = text.slice(0, 2000)
+      const q = parseQuery(text)
+      if (q.comunas[0]) out.comuna = q.comunas[0]
+      if (q.genres.length) out.genres = q.genres.join(', ')
+      // precios
+      if (/gratis|sin cover|entrada liberada|free/.test(t)) { out.price_min = 0; out.price_max = 0 }
+      else {
+        const prices = [...t.matchAll(/\$\s?(\d{1,3}(?:\.\d{3})+|\d{4,6})|(\d{1,3})\s?(?:lucas|luca|mil)\b/g)]
+          .map((m) => m[1] ? +m[1].replace(/\./g, '') : +m[2] * 1000).filter((n) => n >= 500 && n <= 500000)
+        if (prices.length) { out.price_min = Math.min(...prices); out.price_max = Math.max(...prices) }
+      }
+      // fecha
+      let day = parseDate(t)
+      if (!day && q.when && !q.when.startsWith('fecha:')) day = at(range(q.when)[0])
+      // hora
+      let hh = null, mm = 0
+      const h1 = t.match(/\b(\d{1,2})[:.](\d{2})\s*(am|pm|hrs?|h)?\b/), h2 = t.match(/\b(\d{1,2})\s*(am|pm|hrs|horas|h)\b/)
+      if (h1) { hh = +h1[1]; mm = +h1[2]; if (h1[3] === 'pm' && hh < 12) hh += 12 }
+      else if (h2) { hh = +h2[1]; if (h2[2] === 'pm' && hh < 12) hh += 12 }
+      if (day && hh != null && hh < 24 && mm < 60) out.starts_at = toLocalInput(at(day, hh, mm).toISOString())
+      else if (day) out.starts_at = toLocalInput(at(day, 22).toISOString())
+      // dirección, link, edad
+      const addr = text.match(/\b((?:av(?:enida)?\.?|calle|pasaje|psje\.?)\s+[^,\n]*?\d{1,5})\b/i) || text.match(/\b([A-ZÁÉÍÓÚÑ][\wáéíóúñ'.]+(?:\s+[\wáéíóúñ'.]+){0,3}\s\d{2,5})\b/)
+      if (addr) out.address = addr[1].trim()
+      const url = text.match(/https?:\/\/[^\s)]+|\b(?:www\.)?[a-z0-9-]+\.(?:cl|com|app|io)\/[^\s)]*/i)
+      if (url) out.tickets_url = url[0].startsWith('http') ? url[0] : 'https://' + url[0]
+      const age = t.match(/\+\s?(1[58]|2[01])\b|mayores de (1[58]|2[01])/)
+      if (age) out.min_age = +(age[1] || age[2])
+      return out
+    }
+    $('#assistBtn').addEventListener('click', () => {
+      const text = $('#assistText').value
+      if (!text.trim()) return toast('Pega primero el texto del evento')
+      const out = extractEvent(text)
+      let n = 0
+      for (const [k, v] of Object.entries(out)) {
+        if (k === 'description' && form.description.value) continue
+        form[k].value = v; form[k].closest('.field').classList.add('auto'); n++
+      }
+      toast(n ? `Completé ${n} campos. Revisa los marcados en amarillo.` : 'No encontré datos en ese texto')
+    })
+    form.addEventListener('input', (ev) => ev.target.closest('.field')?.classList.remove('auto'))
+
+    // ---------------- Rutas ----------------
+    function route() {
+      const admin = location.hash === '#/admin'
+      if (admin && state.user?.role !== 'admin') {
+        if (state.user) toast('Necesitas ser admin para entrar al panel')
+        history.replaceState(null, '', '#/')
+      }
+      const showAdmin = location.hash === '#/admin'
+      $('#viewHome').classList.toggle('hidden', showAdmin)
+      $('#viewAdmin').classList.toggle('hidden', !showAdmin)
+      renderAuth()
+      showAdmin ? renderAdmin() : render()
+    }
+    window.addEventListener('hashchange', route)
+
     // ---------------- Arranque ----------------
     $('#fComuna').insertAdjacentHTML('beforeend', Object.keys(COMUNAS).sort((a, b) => a.localeCompare(b, 'es')).map((c) => `<option>${esc(c)}</option>`).join(''))
     $('#fGenre').insertAdjacentHTML('beforeend', Object.entries(GENRE_LABEL).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join(''))
@@ -483,8 +827,9 @@
 
     async function loadEvents() {
       try { state.events = await api.listPublic() } catch (err) { console.error(err); toast('No pude cargar los eventos: ' + err.message) }
-      render()
+      if (location.hash !== '#/admin') render()
     }
+    refreshUser().catch((err) => { console.error(err); renderAuth(); route() })
     loadEvents()
   </script>
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" defer></script>
