@@ -1,147 +1,286 @@
 -- Buscarrete: schema completo para Supabase
--- Pégalo entero en el SQL Editor de tu proyecto (Database > SQL Editor) y ejecútalo una vez.
--- Incluye: tablas, triggers, RLS (modo mock), bucket de flyers y 30 eventos de ejemplo con fechas relativas a hoy.
+-- Pégalo entero en el SQL Editor de tu proyecto y ejecútalo una vez.
+-- Crea tablas, reglas de desbloqueo y niveles (triggers), RLS en modo mock,
+-- Realtime y datos de ejemplo.
 
+-- Para correrlo de nuevo desde cero, descomenta:
+-- drop table if exists public.activity, public.tag_votes, public.profile_tags, public.tags, public.plan_members, public.plans, public.profiles cascade;
 
-create extension if not exists unaccent with schema extensions;
-
--- ---------- Tipos ----------
-create type public.event_status as enum ('draft', 'published');
-
--- ---------- Eventos ----------
-create table public.events (
+-- ---------- Perfiles ----------
+-- Login simulado: no hay Supabase Auth. Se guarda un hash del correo, nunca el correo.
+create table public.profiles (
   id uuid primary key default gen_random_uuid(),
-  title text not null,
-  description text,
-  starts_at timestamptz not null,
-  ends_at timestamptz,
-  comuna text not null,
-  address text,
-  lat double precision,
-  lng double precision,
-  price_min integer check (price_min >= 0),
-  price_max integer check (price_max >= price_min),
-  genres text[] not null default '{}',
-  min_age smallint,
-  tickets_url text,
-  image_url text,
-  status public.event_status not null default 'draft',
-  source text not null default 'admin',          -- seed | scraper:<sitio> | admin
-  source_url text unique,
-  source_raw text,
-  dedupe_key text,                                -- titulo normalizado + fecha + comuna
-  search_vector tsvector,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  check (ends_at is null or ends_at >= starts_at)
+  email_hash text unique not null,
+  handle text unique not null check (handle ~ '^[a-z0-9_.]{2,20}$'),
+  contacto text,                                   -- IG o WhatsApp; se muestra solo al hacer match
+  created_at timestamptz not null default now()
 );
 
-create index events_starts_at_idx on public.events (starts_at);
-create index events_comuna_idx on public.events (comuna);
-create index events_status_starts_idx on public.events (status, starts_at);
-create index events_genres_idx on public.events using gin (genres);
-create index events_search_idx on public.events using gin (search_vector);
-create unique index events_dedupe_key_idx on public.events (dedupe_key) where dedupe_key is not null;
+-- ---------- Planes ----------
+create table public.plans (
+  id uuid primary key default gen_random_uuid(),
+  titulo text not null check (char_length(titulo) between 3 and 60),
+  descripcion text check (char_length(descripcion) <= 400),
+  cuando text not null,                            -- "Viernes 19:00", "Sábado en la noche"
+  lugar text not null,
+  tipo text not null check (tipo in ('grupal', 'dos')),
+  categoria text not null default 'plan'
+    check (categoria in ('plan', 'concierto', 'festival', 'hackaton', 'anime', 'partido', 'standup')),
+  min_personas smallint not null default 4 check (min_personas between 2 and 50),
+  whatsapp_link text,                              -- se revela al desbloquear (grupales)
+  fondo text not null default 'linear-gradient(135deg, #ff2d95, #7b2dff)',
+  creador_id uuid not null references public.profiles (id) on delete cascade,
+  desbloqueado_at timestamptz,
+  created_at timestamptz not null default now(),
+  check (tipo = 'grupal' or min_personas = 2)
+);
 
--- search_vector + dedupe_key + updated_at se calculan en un trigger
--- (unaccent no es immutable, así que no sirve en una columna generada)
-create function public.events_before_write()
-returns trigger
-language plpgsql
-security definer
-set search_path = public, extensions
+-- motivado: se sumó a un plan grupal (o es quien creó el plan)
+-- postulante: se postuló a un plan de a dos
+-- elegido: postulante que quien creó el plan eligió
+create table public.plan_members (
+  plan_id uuid not null references public.plans (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  estado text not null check (estado in ('motivado', 'postulante', 'elegido')),
+  created_at timestamptz not null default now(),
+  primary key (plan_id, user_id)
+);
+create index plan_members_user_idx on public.plan_members (user_id);
+
+-- ---------- Etiquetas ----------
+create table public.tags (
+  slug text primary key,
+  nombre text not null
+);
+create table public.profile_tags (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  tag text not null references public.tags (slug),
+  primary key (user_id, tag)
+);
+-- Solo suman, nunca restan: no hay votos negativos.
+create table public.tag_votes (
+  target_id uuid not null,
+  tag text not null,
+  voter_id uuid not null references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (target_id, tag, voter_id),
+  foreign key (target_id, tag) references public.profile_tags (user_id, tag) on delete cascade,
+  check (voter_id <> target_id)
+);
+
+-- ---------- Actividad (feed en vivo del proyector) ----------
+create table public.activity (
+  id bigint generated always as identity primary key,
+  tipo text not null,                              -- plan_nuevo | sumado | desbloqueo | match | nivel
+  texto text not null,
+  created_at timestamptz not null default now()
+);
+
+-- ---------- Reglas (triggers) ----------
+create function public.handle_of(uid uuid) returns text
+language sql stable security definer set search_path = public
+as $$ select '@' || handle from public.profiles where id = uid $$;
+
+-- Quien crea el plan cuenta como el primer motivado
+create function public.on_plan_created() returns trigger
+language plpgsql security definer set search_path = public
 as $$
 begin
-  new.search_vector :=
-    setweight(to_tsvector('spanish', unaccent(coalesce(new.title, ''))), 'A') ||
-    setweight(to_tsvector('spanish', unaccent(coalesce(new.comuna, '') || ' ' || array_to_string(new.genres, ' '))), 'B') ||
-    setweight(to_tsvector('spanish', unaccent(coalesce(new.description, ''))), 'C');
-  new.dedupe_key :=
-    lower(regexp_replace(unaccent(new.title), '[^a-zA-Z0-9]+', '', 'g'))
-    || '|' || to_char(new.starts_at at time zone 'America/Santiago', 'YYYY-MM-DD')
-    || '|' || lower(unaccent(new.comuna));
-  new.updated_at := now();
+  insert into public.plan_members (plan_id, user_id, estado) values (new.id, new.creador_id, 'motivado');
+  insert into public.activity (tipo, texto)
+  values ('plan_nuevo', public.handle_of(new.creador_id) || ' creó «' || new.titulo || '»');
   return new;
-end;
-$$;
+end $$;
+create trigger plan_created after insert on public.plans
+  for each row execute function public.on_plan_created();
 
-create trigger events_before_write
-  before insert or update on public.events
-  for each row execute function public.events_before_write();
+-- Desbloqueo: grupal al llegar al mínimo de motivados; de a dos al elegir compañía
+create function public.on_member_change() returns trigger
+language plpgsql security definer set search_path = public
+as $$
+declare p public.plans; n int;
+begin
+  select * into p from public.plans where id = new.plan_id;
+  if tg_op = 'INSERT' and new.user_id <> p.creador_id then
+    insert into public.activity (tipo, texto) values ('sumado',
+      case when new.estado = 'postulante' then 'Alguien se postuló a «' || p.titulo || '»'
+           else 'Se sumó un motivado a «' || p.titulo || '»' end);
+  end if;
+  if p.desbloqueado_at is null then
+    if p.tipo = 'grupal' then
+      select count(*) into n from public.plan_members where plan_id = p.id and estado = 'motivado';
+      if n >= p.min_personas then
+        update public.plans set desbloqueado_at = now() where id = p.id;
+        insert into public.activity (tipo, texto) values ('desbloqueo', 'Se desbloqueó «' || p.titulo || '»');
+      end if;
+    elsif new.estado = 'elegido' then
+      update public.plans set desbloqueado_at = now() where id = p.id;
+      insert into public.activity (tipo, texto) values ('match', 'Hubo match en «' || p.titulo || '»');
+    end if;
+  end if;
+  return new;
+end $$;
+create trigger member_change after insert or update on public.plan_members
+  for each row execute function public.on_member_change();
 
--- ---------- Corridas del scraper ----------
-create table public.scrape_runs (
-  id bigint generated always as identity primary key,
-  source text not null,
-  started_at timestamptz not null default now(),
-  finished_at timestamptz,
-  found integer not null default 0,
-  inserted integer not null default 0,
-  updated integer not null default 0,
-  errors integer not null default 0,
-  error_log jsonb not null default '[]'
-);
+-- Validar un plan de a dos: solo quien lo creó elige, y solo a un postulante
+create function public.before_member_update() returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if new.estado = 'elegido' and old.estado <> 'postulante' then
+    raise exception 'Solo se puede elegir a un postulante';
+  end if;
+  if new.estado = 'elegido' and exists (select 1 from public.plan_members where plan_id = new.plan_id and estado = 'elegido') then
+    raise exception 'Este plan ya tiene compañía elegida';
+  end if;
+  return new;
+end $$;
+create trigger member_before_update before update on public.plan_members
+  for each row execute function public.before_member_update();
+
+-- Niveles: 3, 8 y 16 votos en una etiqueta
+create function public.on_tag_vote() returns trigger
+language plpgsql security definer set search_path = public
+as $$
+declare n int; lvl int; nombre text;
+begin
+  select count(*) into n from public.tag_votes where target_id = new.target_id and tag = new.tag;
+  lvl := case n when 3 then 1 when 8 then 2 when 16 then 3 end;
+  if lvl is not null then
+    select t.nombre into nombre from public.tags t where t.slug = new.tag;
+    insert into public.activity (tipo, texto)
+    values ('nivel', public.handle_of(new.target_id) || ' subió «' || nombre || '» a Nv.' || lvl);
+  end if;
+  return new;
+end $$;
+create trigger tag_vote after insert on public.tag_votes
+  for each row execute function public.on_tag_vote();
 
 -- ---------- RLS ----------
--- ⚠️ MODO MOCK: la app usa un login simulado (sin Supabase Auth), así que la
--- escritura está abierta a la anon key. Cualquiera con la URL del proyecto podría
--- editar eventos. Antes de producción: activar Supabase Auth, crear tabla de perfiles
--- con rol y reemplazar estas políticas por "solo admin".
-alter table public.events enable row level security;
-alter table public.scrape_runs enable row level security;
+-- ⚠️ MODO MOCK: el login es simulado, así que todo es legible y escribible con la anon key
+-- (incluidos links de WhatsApp y contactos). Sirve para la demo de la hackatón, no para
+-- producción: ver README, sección "Pasar a producción".
+alter table public.profiles enable row level security;
+alter table public.plans enable row level security;
+alter table public.plan_members enable row level security;
+alter table public.tags enable row level security;
+alter table public.profile_tags enable row level security;
+alter table public.tag_votes enable row level security;
+alter table public.activity enable row level security;
 
-create policy "events_read_all_mock" on public.events for select using (true);
-create policy "events_insert_mock" on public.events for insert with check (true);
-create policy "events_update_mock" on public.events for update using (true) with check (true);
-create policy "events_delete_mock" on public.events for delete using (true);
+create policy "mock_all" on public.profiles for all using (true) with check (true);
+create policy "mock_all" on public.plans for all using (true) with check (true);
+create policy "mock_all" on public.plan_members for all using (true) with check (true);
+create policy "read_all" on public.tags for select using (true);
+create policy "mock_all" on public.profile_tags for all using (true) with check (true);
+-- votos: solo insertar (nunca restan)
+create policy "read_all" on public.tag_votes for select using (true);
+create policy "insert_only" on public.tag_votes for insert with check (true);
+create policy "read_all" on public.activity for select using (true);
 
-create policy "scrape_runs_read" on public.scrape_runs for select using (true);
--- el scraper escribe con service_role (salta RLS)
+-- ---------- Realtime ----------
+alter publication supabase_realtime add table public.plans, public.plan_members, public.tag_votes, public.activity;
 
--- ---------- Storage: bucket de flyers ----------
-insert into storage.buckets (id, name, public)
-values ('flyers', 'flyers', true)
-on conflict (id) do nothing;
-
-create policy "flyers_public_read" on storage.objects
-  for select using (bucket_id = 'flyers');
-create policy "flyers_upload_mock" on storage.objects
-  for insert with check (bucket_id = 'flyers');
-
--- ---------- Seed: 30 eventos de ejemplo (fechas siempre próximas) ----------
-insert into public.events
-  (title, description, starts_at, ends_at, comuna, address, lat, lng, price_min, price_max, genres, min_age, status, source, source_url)
-values
-  ('Perreo Hasta Abajo', 'Noche de reggaetón old school y nuevo, con DJ residente y happy hour hasta la 1.', (((now() at time zone 'America/Santiago')::date + ((6 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '23:30') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + ((6 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '23:30') at time zone 'America/Santiago' + interval '5 hours', 'Ñuñoa', 'Av. Irarrázaval 3400', -33.46290, -70.60350, 8000, 12000, '{reggaeton,urbano}', 18, 'published', 'seed', 'seed://1'),
-  ('Techno Bunker', 'Line-up de techno industrial en galpón, sonido Funktion-One y visuales.', (((now() at time zone 'America/Santiago')::date + ((6 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '23:59') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + ((6 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '23:59') at time zone 'America/Santiago' + interval '5 hours', 'Santiago', 'San Diego 1100', -33.45010, -70.66450, 15000, 22000, '{techno,electronica}', 18, 'published', 'seed', 'seed://2'),
-  ('Cumbia en el Patio', 'Cumbia chilena y sonidera en vivo con tres bandas. Patio techado.', (((now() at time zone 'America/Santiago')::date + ((5 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '22:00') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + ((5 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '22:00') at time zone 'America/Santiago' + interval '5 hours', 'Recoleta', 'Pío Nono 200', -33.40440, -70.63760, 5000, 7000, '{cumbia}', 18, 'published', 'seed', 'seed://3'),
-  ('After Office Terraza', 'After office con vista a la cordillera, house suave y 2x1 en schops hasta las 21.', (((now() at time zone 'America/Santiago')::date + 0) + time '19:00') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + 0) + time '19:00') at time zone 'America/Santiago' + interval '5 hours', 'Providencia', 'Av. Providencia 2100', -33.43620, -70.60930, 0, 0, '{house,pop}', 18, 'published', 'seed', 'seed://4'),
-  ('Noche de Salsa Dura', 'Clase abierta de salsa a las 21 y luego baile social con orquesta.', (((now() at time zone 'America/Santiago')::date + ((4 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '21:00') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + ((4 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '21:00') at time zone 'America/Santiago' + interval '5 hours', 'Santiago', 'Merced 500', -33.44890, -70.67170, 4000, 6000, '{salsa,latino}', 18, 'published', 'seed', 'seed://5'),
-  ('Bachata Social Ñuñoa', 'Social de bachata sensual y dominicana. Clase de nivel inicial incluida.', (((now() at time zone 'America/Santiago')::date + ((5 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '21:30') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + ((5 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '21:30') at time zone 'America/Santiago' + interval '5 hours', 'Ñuñoa', 'Plaza Ñuñoa', -33.45210, -70.60230, 5000, 5000, '{bachata,latino}', 18, 'published', 'seed', 'seed://6'),
-  ('Tocata Indie Bellavista', 'Tres bandas emergentes de indie y post-punk local.', (((now() at time zone 'America/Santiago')::date + ((6 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '21:00') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + ((6 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '21:00') at time zone 'America/Santiago' + interval '5 hours', 'Providencia', 'Constitución 40', -33.43500, -70.60330, 6000, 8000, '{indie,rock}', 18, 'published', 'seed', 'seed://7'),
-  ('Trap & Drill Night', 'Lo más sonado del trap chileno y argentino, con show en vivo de artista invitado.', (((now() at time zone 'America/Santiago')::date + ((6 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '23:00') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + ((6 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '23:00') at time zone 'America/Santiago' + interval '5 hours', 'San Miguel', 'Gran Avenida 5000', -33.49580, -70.64740, 10000, 15000, '{trap,urbano}', 18, 'published', 'seed', 'seed://8'),
-  ('Jazz en el Sótano', 'Trío de jazz en vivo, cócteles de autor y ambiente íntimo.', (((now() at time zone 'America/Santiago')::date + ((3 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '21:00') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + ((3 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '21:00') at time zone 'America/Santiago' + interval '5 hours', 'Providencia', 'Antonio Bellet 120', -33.42540, -70.60810, 7000, 7000, '{jazz}', 18, 'published', 'seed', 'seed://9'),
-  ('Fiesta Ochentera', 'Hits de los 80 y 90, concurso de disfraces con premios.', (((now() at time zone 'America/Santiago')::date + ((5 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '23:00') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + ((5 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '23:00') at time zone 'America/Santiago' + interval '5 hours', 'Las Condes', 'Av. El Bosque Norte 500', -33.41130, -70.56820, 12000, 15000, '{pop,retro}', 21, 'published', 'seed', 'seed://10'),
-  ('Rooftop House Sessions', 'House y deep house al atardecer en rooftop. Cupos limitados.', (((now() at time zone 'America/Santiago')::date + ((0 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '17:00') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + ((0 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '17:00') at time zone 'America/Santiago' + interval '5 hours', 'Vitacura', 'Av. Nueva Costanera 3800', -33.38760, -70.57560, 18000, 25000, '{house,electronica}', 21, 'published', 'seed', 'seed://11'),
-  ('Karaoke Sin Vergüenza', 'Karaoke abierto toda la noche, sin cover.', (((now() at time zone 'America/Santiago')::date + 0) + time '21:00') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + 0) + time '21:00') at time zone 'America/Santiago' + interval '5 hours', 'Ñuñoa', 'Av. Grecia 2000', -33.46290, -70.60350, 0, 0, '{pop}', 18, 'published', 'seed', 'seed://12'),
-  ('Rock Nacional en Vivo', 'Tributos a Los Prisioneros y Los Tres.', (((now() at time zone 'America/Santiago')::date + ((6 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '22:00') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + ((6 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '22:00') at time zone 'America/Santiago' + interval '5 hours', 'La Florida', 'Av. Vicuña Mackenna 7100', -33.52320, -70.59320, 8000, 10000, '{rock}', 18, 'published', 'seed', 'seed://13'),
-  ('Reggaetón Clásico Maipú', 'Puro reggaetón 2005-2015, barra abierta hasta la 1 con entrada VIP.', (((now() at time zone 'America/Santiago')::date + ((5 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '23:00') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + ((5 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '23:00') at time zone 'America/Santiago' + interval '5 hours', 'Maipú', 'Av. Pajaritos 2000', -33.50740, -70.75560, 6000, 15000, '{reggaeton}', 18, 'published', 'seed', 'seed://14'),
-  ('Electrónica en la Fábrica', 'Fiesta de electrónica progresiva en antigua fábrica textil.', (((now() at time zone 'America/Santiago')::date + ((6 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '23:00') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + ((6 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '23:00') at time zone 'America/Santiago' + interval '5 hours', 'Quinta Normal', 'Av. Matucana 800', -33.43280, -70.69700, 12000, 18000, '{electronica,techno}', 18, 'published', 'seed', 'seed://15'),
-  ('Cumbia Villera y Más', 'Cumbia argentina, villera y chilena hasta que salga el sol.', (((now() at time zone 'America/Santiago')::date + ((6 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '23:30') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + ((6 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '23:30') at time zone 'America/Santiago' + interval '5 hours', 'Estación Central', 'Av. Libertador Bernardo O''Higgins 3300', -33.45900, -70.70040, 5000, 5000, '{cumbia}', 18, 'published', 'seed', 'seed://16'),
-  ('Noche Latina Las Condes', 'Salsa, merengue, bachata y reggaetón. Clase de salsa gratis a las 22.', (((now() at time zone 'America/Santiago')::date + ((5 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '22:00') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + ((5 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '22:00') at time zone 'America/Santiago' + interval '5 hours', 'Las Condes', 'Av. Apoquindo 4500', -33.40410, -70.57180, 10000, 10000, '{latino,salsa,bachata}', 21, 'published', 'seed', 'seed://17'),
-  ('Indie Pop Party', 'Indie pop, britpop y alternativo de los 2000.', (((now() at time zone 'America/Santiago')::date + ((5 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '23:00') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + ((5 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '23:00') at time zone 'America/Santiago' + interval '5 hours', 'Santiago', 'Lastarria 90', -33.45250, -70.66330, 7000, 9000, '{indie,pop}', 18, 'published', 'seed', 'seed://18'),
-  ('Open Mic Comedia + Fiesta', 'Stand-up abierto y después fiesta con DJ de pop latino.', (((now() at time zone 'America/Santiago')::date + ((4 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '20:30') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + ((4 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '20:30') at time zone 'America/Santiago' + interval '5 hours', 'Providencia', 'Av. Manuel Montt 400', -33.43020, -70.60570, 3000, 3000, '{pop,latino}', 18, 'published', 'seed', 'seed://19'),
-  ('Techno al Aire Libre', 'Fiesta diurna de techno melódico en parque privado.', (((now() at time zone 'America/Santiago')::date + ((0 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '14:00') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + ((0 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '14:00') at time zone 'America/Santiago' + interval '5 hours', 'Lo Barnechea', 'Camino Farellones 1500', -33.34700, -70.51680, 20000, 30000, '{techno,electronica}', 18, 'published', 'seed', 'seed://20'),
-  ('Fiesta Universitaria Macul', 'Mechona extendida: reggaetón, cumbia y pop. Descuento con TNE.', (((now() at time zone 'America/Santiago')::date + ((4 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '22:00') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + ((4 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '22:00') at time zone 'America/Santiago' + interval '5 hours', 'Macul', 'Av. Macul 3000', -33.49440, -70.59920, 3000, 5000, '{reggaeton,cumbia,pop}', 18, 'published', 'seed', 'seed://21'),
-  ('Hip Hop Underground', 'Batallas de freestyle y DJ set de boom bap.', (((now() at time zone 'America/Santiago')::date + ((6 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '20:00') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + ((6 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '20:00') at time zone 'America/Santiago' + interval '5 hours', 'Independencia', 'Av. Independencia 1000', -33.41460, -70.66860, 4000, 4000, '{hiphop,urbano}', 18, 'published', 'seed', 'seed://22'),
-  ('Noche de Boleros y Vino', 'Boleros en vivo con degustación de vinos del Maipo.', (((now() at time zone 'America/Santiago')::date + ((5 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '20:30') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + ((5 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '20:30') at time zone 'America/Santiago' + interval '5 hours', 'La Reina', 'Av. Larraín 6000', -33.45100, -70.54600, 15000, 15000, '{bolero}', 18, 'published', 'seed', 'seed://23'),
-  ('Metal en el Galpón', 'Cuatro bandas de metal nacional. Mosh pit garantizado.', (((now() at time zone 'America/Santiago')::date + ((6 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '19:00') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + ((6 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '19:00') at time zone 'America/Santiago' + interval '5 hours', 'San Joaquín', 'Av. Santa Rosa 2500', -33.49720, -70.62320, 7000, 10000, '{metal,rock}', 18, 'published', 'seed', 'seed://24'),
-  ('Pool Party Electrónica', 'Fiesta en piscina con DJs de house y tech house. Lleva traje de baño.', (((now() at time zone 'America/Santiago')::date + ((0 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '13:00') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + ((0 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '13:00') at time zone 'America/Santiago' + interval '5 hours', 'Peñalolén', 'Av. Grecia 8000', -33.48140, -70.53760, 15000, 20000, '{house,electronica}', 18, 'published', 'seed', 'seed://25'),
-  ('Cumbia Sur Puente Alto', 'Cumbia sureña y ranchera en vivo, ambiente familiar hasta las 22.', (((now() at time zone 'America/Santiago')::date + ((0 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '16:00') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + ((0 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '16:00') at time zone 'America/Santiago' + interval '5 hours', 'Puente Alto', 'Av. Concha y Toro 1500', -33.61580, -70.57600, 0, 0, '{cumbia,ranchera}', null, 'published', 'seed', 'seed://26'),
-  ('K-Pop Dance Night', 'Random play dance y fiesta K-pop toda la noche.', (((now() at time zone 'America/Santiago')::date + ((6 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '20:00') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + ((6 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '20:00') at time zone 'America/Santiago' + interval '5 hours', 'Santiago', 'Av. Portugal 300', -33.44890, -70.67170, 6000, 6000, '{kpop,pop}', 15, 'published', 'seed', 'seed://27'),
-  ('Reggaetón Rooftop Providencia', 'Reggaetón y urbano latino en terraza con vista.', (((now() at time zone 'America/Santiago')::date + 3) + time '22:00') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + 3) + time '22:00') at time zone 'America/Santiago' + interval '5 hours', 'Providencia', 'Av. Nueva Providencia 1900', -33.42660, -70.61410, 10000, 14000, '{reggaeton,urbano}', 21, 'published', 'seed', 'seed://28'),
-  ('Techno Miércoles', 'Techno a mitad de semana, cover liberado antes de las 0.', (((now() at time zone 'America/Santiago')::date + ((3 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '23:00') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + ((3 - extract(dow from (now() at time zone 'America/Santiago')::date)::int + 7) % 7)) + time '23:00') at time zone 'America/Santiago' + interval '5 hours', 'Santiago', 'Bombero Núñez 100', -33.45250, -70.66330, 0, 5000, '{techno}', 18, 'published', 'seed', 'seed://29'),
-  ('Fiesta de Fin de Año Adelantada', 'Cotillón, espumante y los éxitos del año en pop y reggaetón.', (((now() at time zone 'America/Santiago')::date + 9) + time '22:30') at time zone 'America/Santiago', (((now() at time zone 'America/Santiago')::date + 9) + time '22:30') at time zone 'America/Santiago' + interval '5 hours', 'Ñuñoa', 'Av. José Pedro Alessandri 1200', -33.45570, -70.59390, 15000, 20000, '{pop,reggaeton}', 18, 'published', 'seed', 'seed://30')
-on conflict (source_url) do nothing;
-
--- Para ser admin en la app, agrega tu email a ADMIN_EMAILS en index.html.
+-- ---------- Datos de ejemplo ----------
+insert into public.tags (slug, nombre) values
+  ('show', 'Bueno pa’ pegarse el show'),
+  ('juegos', 'Bueno pa’ los juegos de mesa'),
+  ('cuentos', 'Con más cuentos que Papelucho'),
+  ('copete', 'Bueno pa’l copete'),
+  ('tequilazos', 'Rey de los tequilazos'),
+  ('pasos', 'Activador de pasos prohibidos'),
+  ('bajon', 'Bueno pa’l bajón'),
+  ('ultimo', 'El último en irse'),
+  ('dj', 'DJ no oficial');
+insert into public.profiles (email_hash, handle, contacto) values
+  (encode(sha256(convert_to('cami@demo.cl', 'UTF8')), 'hex'), 'cami', '@cami.demo'),
+  (encode(sha256(convert_to('mati@demo.cl', 'UTF8')), 'hex'), 'mati', '@mati.demo'),
+  (encode(sha256(convert_to('javi@demo.cl', 'UTF8')), 'hex'), 'javi', '@javi.demo'),
+  (encode(sha256(convert_to('fran@demo.cl', 'UTF8')), 'hex'), 'fran', '@fran.demo'),
+  (encode(sha256(convert_to('nico@demo.cl', 'UTF8')), 'hex'), 'nico', '@nico.demo'),
+  (encode(sha256(convert_to('sofi@demo.cl', 'UTF8')), 'hex'), 'sofi', '@sofi.demo'),
+  (encode(sha256(convert_to('vale@demo.cl', 'UTF8')), 'hex'), 'vale', '@vale.demo'),
+  (encode(sha256(convert_to('benja@demo.cl', 'UTF8')), 'hex'), 'benja', '@benja.demo'),
+  (encode(sha256(convert_to('coni@demo.cl', 'UTF8')), 'hex'), 'coni', '@coni.demo'),
+  (encode(sha256(convert_to('tomi@demo.cl', 'UTF8')), 'hex'), 'tomi', '@tomi.demo'),
+  (encode(sha256(convert_to('pancha@demo.cl', 'UTF8')), 'hex'), 'pancha', '@pancha.demo'),
+  (encode(sha256(convert_to('seba@demo.cl', 'UTF8')), 'hex'), 'seba', '@seba.demo');
+insert into public.plans (titulo, descripcion, cuando, lugar, tipo, categoria, min_personas, whatsapp_link, fondo, creador_id) values ('Tarde de hamburguesas', 'Probar la hamburguesería nueva y después ver qué sale.', 'Viernes en la tarde', 'Providencia', 'grupal', 'plan', 4, 'https://chat.whatsapp.com/EJEMPLO-hamburguesas', 'linear-gradient(135deg, #ff7a18, #ffe14d)', (select id from public.profiles where handle = 'javi'));
+insert into public.plan_members (plan_id, user_id, estado) values ((select id from public.plans where titulo = 'Tarde de hamburguesas'), (select id from public.profiles where handle = 'cami'), 'motivado');
+insert into public.plan_members (plan_id, user_id, estado) values ((select id from public.plans where titulo = 'Tarde de hamburguesas'), (select id from public.profiles where handle = 'mati'), 'motivado');
+insert into public.plan_members (plan_id, user_id, estado) values ((select id from public.plans where titulo = 'Tarde de hamburguesas'), (select id from public.profiles where handle = 'fran'), 'motivado');
+insert into public.plans (titulo, descripcion, cuando, lugar, tipo, categoria, min_personas, whatsapp_link, fondo, creador_id) values ('Viernes de chela', 'After office en una terraza. Llegar cuando se pueda.', 'Viernes 19:00', 'Barrio Italia', 'grupal', 'plan', 5, 'https://chat.whatsapp.com/EJEMPLO-chela', 'linear-gradient(135deg, #ff2d95, #7b2dff)', (select id from public.profiles where handle = 'nico'));
+insert into public.plan_members (plan_id, user_id, estado) values ((select id from public.plans where titulo = 'Viernes de chela'), (select id from public.profiles where handle = 'sofi'), 'motivado');
+insert into public.plan_members (plan_id, user_id, estado) values ((select id from public.plans where titulo = 'Viernes de chela'), (select id from public.profiles where handle = 'vale'), 'motivado');
+insert into public.plan_members (plan_id, user_id, estado) values ((select id from public.plans where titulo = 'Viernes de chela'), (select id from public.profiles where handle = 'benja'), 'motivado');
+insert into public.plans (titulo, descripcion, cuando, lugar, tipo, categoria, min_personas, whatsapp_link, fondo, creador_id) values ('Carrete reggaetonero', 'Previa y después a bailar perreo hasta que cierren.', 'Sábado en la noche', 'Bellavista', 'grupal', 'plan', 4, 'https://chat.whatsapp.com/EJEMPLO-reggaeton', 'linear-gradient(135deg, #7b2dff, #2de2ff)', (select id from public.profiles where handle = 'cami'));
+insert into public.plan_members (plan_id, user_id, estado) values ((select id from public.plans where titulo = 'Carrete reggaetonero'), (select id from public.profiles where handle = 'coni'), 'motivado');
+insert into public.plans (titulo, descripcion, cuando, lugar, tipo, categoria, min_personas, whatsapp_link, fondo, creador_id) values ('Juegos de mesa y chelas', 'Catán, Dixit y lo que traigan. Pongo la casa.', 'Sábado 18:00', 'Ñuñoa', 'grupal', 'plan', 4, 'https://chat.whatsapp.com/EJEMPLO-juegos', 'linear-gradient(135deg, #2de2ff, #b6ff5c)', (select id from public.profiles where handle = 'tomi'));
+insert into public.plans (titulo, descripcion, cuando, lugar, tipo, categoria, min_personas, whatsapp_link, fondo, creador_id) values ('Tacos de a dos', 'Busco compañía para probar una taquería. Yo invito el primer taco.', 'Domingo', 'Lastarria', 'dos', 'plan', 2, null, 'linear-gradient(135deg, #ff9be0, #ff2d95)', (select id from public.profiles where handle = 'pancha'));
+insert into public.plan_members (plan_id, user_id, estado) values ((select id from public.plans where titulo = 'Tacos de a dos'), (select id from public.profiles where handle = 'seba'), 'postulante');
+insert into public.plan_members (plan_id, user_id, estado) values ((select id from public.plans where titulo = 'Tacos de a dos'), (select id from public.profiles where handle = 'mati'), 'postulante');
+insert into public.plan_members (plan_id, user_id, estado) values ((select id from public.plans where titulo = 'Tacos de a dos'), (select id from public.profiles where handle = 'javi'), 'postulante');
+insert into public.plans (titulo, descripcion, cuando, lugar, tipo, categoria, min_personas, whatsapp_link, fondo, creador_id) values ('Café y conversa', 'Un café tranqui para conocer gente nueva.', 'Domingo en la mañana', 'Santiago Centro', 'dos', 'plan', 2, null, 'linear-gradient(135deg, #ffe14d, #ff7a18)', (select id from public.profiles where handle = 'vale'));
+insert into public.plan_members (plan_id, user_id, estado) values ((select id from public.plans where titulo = 'Café y conversa'), (select id from public.profiles where handle = 'nico'), 'postulante');
+insert into public.plans (titulo, descripcion, cuando, lugar, tipo, categoria, min_personas, whatsapp_link, fondo, creador_id) values ('Piño para el concierto', 'Tengo entrada a cancha y nadie con quién ir. Juntémonos antes.', 'Sábado 20:00', 'Estadio', 'grupal', 'concierto', 6, 'https://chat.whatsapp.com/EJEMPLO-concierto', 'linear-gradient(135deg, #ff2d95, #7b2dff)', (select id from public.profiles where handle = 'seba'));
+insert into public.plan_members (plan_id, user_id, estado) values ((select id from public.plans where titulo = 'Piño para el concierto'), (select id from public.profiles where handle = 'fran'), 'motivado');
+insert into public.plan_members (plan_id, user_id, estado) values ((select id from public.plans where titulo = 'Piño para el concierto'), (select id from public.profiles where handle = 'benja'), 'motivado');
+insert into public.plans (titulo, descripcion, cuando, lugar, tipo, categoria, min_personas, whatsapp_link, fondo, creador_id) values ('Equipo pa’ la hackatón', 'Busco 3 personas para la maratón de código. Front, back o diseño.', 'Fin de semana', 'Providencia', 'grupal', 'hackaton', 4, 'https://chat.whatsapp.com/EJEMPLO-hackaton', 'linear-gradient(135deg, #2de2ff, #7b2dff)', (select id from public.profiles where handle = 'mati'));
+insert into public.plan_members (plan_id, user_id, estado) values ((select id from public.plans where titulo = 'Equipo pa’ la hackatón'), (select id from public.profiles where handle = 'tomi'), 'motivado');
+insert into public.plans (titulo, descripcion, cuando, lugar, tipo, categoria, min_personas, whatsapp_link, fondo, creador_id) values ('Stand-up en grupo', 'Show de stand-up el jueves. Más risas si vamos varios.', 'Jueves 21:00', 'Providencia', 'grupal', 'standup', 3, 'https://chat.whatsapp.com/EJEMPLO-standup', 'linear-gradient(135deg, #ffe14d, #ff2d95)', (select id from public.profiles where handle = 'sofi'));
+insert into public.plan_members (plan_id, user_id, estado) values ((select id from public.plans where titulo = 'Stand-up en grupo'), (select id from public.profiles where handle = 'coni'), 'motivado');
+insert into public.profile_tags (user_id, tag) values ((select id from public.profiles where handle = 'cami'), 'pasos');
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'cami'), 'pasos', (select id from public.profiles where handle = 'mati'));
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'cami'), 'pasos', (select id from public.profiles where handle = 'javi'));
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'cami'), 'pasos', (select id from public.profiles where handle = 'fran'));
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'cami'), 'pasos', (select id from public.profiles where handle = 'nico'));
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'cami'), 'pasos', (select id from public.profiles where handle = 'sofi'));
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'cami'), 'pasos', (select id from public.profiles where handle = 'vale'));
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'cami'), 'pasos', (select id from public.profiles where handle = 'benja'));
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'cami'), 'pasos', (select id from public.profiles where handle = 'coni'));
+insert into public.profile_tags (user_id, tag) values ((select id from public.profiles where handle = 'cami'), 'show');
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'cami'), 'show', (select id from public.profiles where handle = 'mati'));
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'cami'), 'show', (select id from public.profiles where handle = 'javi'));
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'cami'), 'show', (select id from public.profiles where handle = 'fran'));
+insert into public.profile_tags (user_id, tag) values ((select id from public.profiles where handle = 'mati'), 'tequilazos');
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'mati'), 'tequilazos', (select id from public.profiles where handle = 'cami'));
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'mati'), 'tequilazos', (select id from public.profiles where handle = 'javi'));
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'mati'), 'tequilazos', (select id from public.profiles where handle = 'fran'));
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'mati'), 'tequilazos', (select id from public.profiles where handle = 'nico'));
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'mati'), 'tequilazos', (select id from public.profiles where handle = 'sofi'));
+insert into public.profile_tags (user_id, tag) values ((select id from public.profiles where handle = 'mati'), 'juegos');
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'mati'), 'juegos', (select id from public.profiles where handle = 'cami'));
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'mati'), 'juegos', (select id from public.profiles where handle = 'javi'));
+insert into public.profile_tags (user_id, tag) values ((select id from public.profiles where handle = 'javi'), 'bajon');
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'javi'), 'bajon', (select id from public.profiles where handle = 'cami'));
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'javi'), 'bajon', (select id from public.profiles where handle = 'mati'));
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'javi'), 'bajon', (select id from public.profiles where handle = 'fran'));
+insert into public.profile_tags (user_id, tag) values ((select id from public.profiles where handle = 'javi'), 'ultimo');
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'javi'), 'ultimo', (select id from public.profiles where handle = 'cami'));
+insert into public.profile_tags (user_id, tag) values ((select id from public.profiles where handle = 'fran'), 'dj');
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'fran'), 'dj', (select id from public.profiles where handle = 'cami'));
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'fran'), 'dj', (select id from public.profiles where handle = 'mati'));
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'fran'), 'dj', (select id from public.profiles where handle = 'javi'));
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'fran'), 'dj', (select id from public.profiles where handle = 'nico'));
+insert into public.profile_tags (user_id, tag) values ((select id from public.profiles where handle = 'nico'), 'copete');
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'nico'), 'copete', (select id from public.profiles where handle = 'cami'));
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'nico'), 'copete', (select id from public.profiles where handle = 'mati'));
+insert into public.profile_tags (user_id, tag) values ((select id from public.profiles where handle = 'sofi'), 'cuentos');
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'sofi'), 'cuentos', (select id from public.profiles where handle = 'cami'));
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'sofi'), 'cuentos', (select id from public.profiles where handle = 'mati'));
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'sofi'), 'cuentos', (select id from public.profiles where handle = 'javi'));
+insert into public.profile_tags (user_id, tag) values ((select id from public.profiles where handle = 'vale'), 'juegos');
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'vale'), 'juegos', (select id from public.profiles where handle = 'cami'));
+insert into public.profile_tags (user_id, tag) values ((select id from public.profiles where handle = 'benja'), 'ultimo');
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'benja'), 'ultimo', (select id from public.profiles where handle = 'cami'));
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'benja'), 'ultimo', (select id from public.profiles where handle = 'mati'));
+insert into public.profile_tags (user_id, tag) values ((select id from public.profiles where handle = 'coni'), 'pasos');
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'coni'), 'pasos', (select id from public.profiles where handle = 'cami'));
+insert into public.profile_tags (user_id, tag) values ((select id from public.profiles where handle = 'tomi'), 'juegos');
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'tomi'), 'juegos', (select id from public.profiles where handle = 'cami'));
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'tomi'), 'juegos', (select id from public.profiles where handle = 'mati'));
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'tomi'), 'juegos', (select id from public.profiles where handle = 'javi'));
+insert into public.profile_tags (user_id, tag) values ((select id from public.profiles where handle = 'pancha'), 'show');
+insert into public.tag_votes (target_id, tag, voter_id) values ((select id from public.profiles where handle = 'pancha'), 'show', (select id from public.profiles where handle = 'cami'));
+insert into public.profile_tags (user_id, tag) values ((select id from public.profiles where handle = 'seba'), 'copete');
