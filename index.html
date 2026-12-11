@@ -4,6 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Buscarrete · Busca carrete, no excusas</title>
+<meta name="claude:search" content="Buscarrete es una app web neón para armar planes de carrete: te sumas con Me tinca y el grupo se desbloquea al juntarse la gente. Tiene landing, swipe de planes, planes de a dos con match, etiquetas validadas con votos, ranking, premios por nivel y una pantalla de proyector en vivo con QR. Parecido a Tinder o Meetup para salir en grupo." />
 <meta name="description" content="Planes para salir, de a dos, en grupo o para ir a eventos. Súmate a los motivados y cuando se junta la gente, se desbloquea el grupo." />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🪩</text></svg>" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -184,8 +185,6 @@
   @keyframes flash { 30% { box-shadow: inset 0 0 0 2px var(--yellow), 0 0 40px var(--yellow); } }
 
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 50; padding: 14px 22px; border-radius: 999px; background: var(--panel); box-shadow: 0 0 0 1px var(--pink), 0 0 30px rgba(255,45,149,.5); font-weight: 600; }
-  .demo-bar { background: rgba(255,225,77,.12); color: var(--yellow); font-size: 14px; text-align: center; padding: 8px 16px; }
-  .demo-bar button { background: none; border: none; color: var(--yellow); text-decoration: underline; cursor: pointer; font-size: 14px; }
   @media (max-width: 640px) {
     .navlinks { gap: 14px; font-size: 15px; }
     .two { grid-template-columns: 1fr; }
@@ -196,7 +195,6 @@
 </style>
 </head>
 <body>
-<div id="demoBar" class="demo-bar hidden">Modo demo: los datos viven en este navegador. <button type="button" id="resetDemo">Reiniciar demo</button></div>
 
 <!-- ======================= LANDING ======================= -->
 <div id="vLanding" class="page" data-view>
@@ -367,6 +365,13 @@
 </div>
 
 <!-- ======================= DIÁLOGOS ======================= -->
+<dialog id="askDlg" style="width:min(420px,92vw)">
+  <div class="dlg-body">
+    <p id="askMsg" style="margin:0;font-size:18px;line-height:1.4"></p>
+    <div class="actions"><button type="button" class="btn btn-ghost" id="askNo">Cancelar</button><button type="button" class="btn btn-grad" id="askYes">Sí</button></div>
+  </div>
+</dialog>
+
 <dialog id="loginDlg">
   <div class="dlg-body">
     <h2>ENTRAR</h2>
@@ -473,6 +478,15 @@ const fondo = (f) => FONDOS.includes(f) ? f : FONDOS[1]
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'id-' + Math.random().toString(36).slice(2) + Date.now().toString(36))
 const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } }
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} }
+// Confirmación propia: los diálogos nativos del navegador se bloquean dentro de iframes
+function ask(msg, yes = 'Sí') {
+  return new Promise((resolve) => {
+    const d = $('#askDlg'); $('#askMsg').textContent = msg; $('#askYes').textContent = yes
+    const done = (v) => { d.onclose = null; d.close(); resolve(v) }
+    $('#askYes').onclick = () => done(true); $('#askNo').onclick = () => done(false); d.onclose = () => resolve(false)
+    d.showModal()
+  })
+}
 let toastTimer
 function toast(msg) {
   $('.toast')?.remove(); clearTimeout(toastTimer)
@@ -909,7 +923,6 @@ function route() {
   $('#vLanding').classList.toggle('hidden', view !== 'landing')
   $('#vApp').classList.toggle('hidden', view !== 'app')
   $('#vProyector').classList.toggle('hidden', view !== 'proyector')
-  $('#demoBar').classList.toggle('hidden', !DEMO || view === 'proyector')
   if (view === 'app') {
     const sec = h.startsWith('#/ranking') ? 'ranking' : h.startsWith('#/perfil') ? 'perfil' : 'planes'
     $('#secPlanes').classList.toggle('hidden', sec !== 'planes')
@@ -981,7 +994,7 @@ document.addEventListener('click', async (ev) => {
   const mytag = t.closest('[data-mytag]')
   if (mytag) {
     const on = !mytag.classList.contains('on')
-    if (!on && tagsOf(state.me.id).find((x) => x.tag === mytag.dataset.mytag)?.votes && !confirm('Si quitas esta etiqueta pierdes sus votos. ¿Seguro?')) return
+    if (!on && tagsOf(state.me.id).find((x) => x.tag === mytag.dataset.mytag)?.votes && !(await ask('Si quitas esta etiqueta pierdes sus votos. ¿Seguro?', 'Quitar'))) return
     try { await api.setTag(state.me.id, mytag.dataset.mytag, on); await refresh() } catch (e) { toast(e.message) }
     return
   }
@@ -991,7 +1004,7 @@ document.addEventListener('click', async (ev) => {
     ev.preventDefault()
     if (t.closest('#vLanding')) return requireLogin(() => { location.hash = '#/planes' })
     if (state.me) {
-      if (confirm(`¿Cerrar sesión de @${state.me.handle}?`)) { state.me = null; lsSet('buscarrete.me', null); renderAll() }
+      if (await ask(`¿Cerrar sesión de @${state.me.handle}?`, 'Cerrar sesión')) { state.me = null; lsSet('buscarrete.me', null); renderAll() }
     } else requireLogin(() => { if (!location.hash.startsWith('#/')) location.hash = '#/planes' })
     return
   }
@@ -1107,12 +1120,6 @@ document.addEventListener('keydown', (e) => { if (!$('#swipeDlg').open) return; 
 // =================================================================
 // Arranque
 // =================================================================
-$('#resetDemo').addEventListener('click', async () => {
-  if (!confirm('¿Reiniciar la demo? Se borran los planes y votos creados en este navegador.')) return
-  try { localStorage.removeItem(DEMO_KEY) } catch {}
-  state.me = null; lsSet('buscarrete.me', null); state.passed.clear(); lsSet('buscarrete.passed', [])
-  demo.s = null; demo.load(); demo.save(); await refresh(); toast('Demo reiniciada')
-})
 window.addEventListener('hashchange', route)
 renderLanding()
 api.subscribe(refresh)

@@ -41,7 +41,7 @@ Es un monolito estático, sin backend propio. El navegador habla directo con Sup
 
 ## Modo demo
 
-Con los valores de ejemplo en `index.html` (`TU-PROYECTO` / `TU-ANON-KEY`), la app corre en **modo demo**: los datos viven en el `localStorage` del navegador con las mismas reglas, y las pestañas abiertas se sincronizan. En el proyector, unos bots se suman a planes y votan para que el feed se mueva. Para entrar como usuario de ejemplo usa `cami@demo.cl`, `pancha@demo.cl`, `mati@demo.cl`, etc. El botón "Reiniciar demo" vuelve a los datos iniciales.
+Con los valores de ejemplo en `index.html` (`TU-PROYECTO` / `TU-ANON-KEY`), la app corre en **modo demo**: los datos viven en el `localStorage` del navegador con las mismas reglas, y las pestañas abiertas se sincronizan. En el proyector, unos bots se suman a planes y votan para que el feed se mueva. Para entrar como usuario de ejemplo usa `cami@demo.cl`, `pancha@demo.cl`, `mati@demo.cl`, etc. Para volver a los datos iniciales, borra el `localStorage` del sitio.
 
 ## Conectar Supabase
 
