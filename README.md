@@ -41,32 +41,44 @@ Es un monolito estático, sin backend propio. El navegador habla directo con Sup
 
 ## Modo demo
 
-Con los valores de ejemplo en `index.html` (`TU-PROYECTO` / `TU-ANON-KEY`), la app corre en **modo demo**: los datos viven en el `localStorage` del navegador con las mismas reglas, y las pestañas abiertas se sincronizan. En el proyector, unos bots se suman a planes y votan para que el feed se mueva. Para entrar como usuario de ejemplo usa `cami@demo.cl`, `pancha@demo.cl`, `mati@demo.cl`, etc. Para volver a los datos iniciales, borra el `localStorage` del sitio.
+Con los valores de ejemplo en `index.html` (`TU-PROYECTO` / `TU-ANON-KEY`), la app corre en **modo demo**: los datos viven en el `localStorage` del navegador con las mismas reglas, y las pestañas abiertas se sincronizan. En el proyector, unos bots se suman a planes y votan para que el feed se mueva. Si al entrar pones el apodo de alguien de ejemplo (`cami`, `pancha`, `mati`…), entras como esa persona.
+
+## Entrar: Anonymous Sign-ins
+
+No hay correo ni contraseña. Al tocar **BUSCAR CARRETE**, la app pide un apodo (y, si quieres, un contacto) y llama a `supabase.auth.signInAnonymously()`. Cada visitante queda con un `auth.uid()` real, y la sesión se guarda en su navegador, así que al volver sigue siendo la misma persona. Si cierra sesión, esa cuenta anónima se pierde, y la app lo advierte antes.
+
+Con eso la **RLS es real** (ver `schema.sql`):
+
+| Dato | Quién lo ve o lo cambia |
+|---|---|
+| Planes y conteos | Todos los ven. Los conteos y el desbloqueo solo los cambian los triggers. |
+| Quién se anotó (`plan_members`) | Cada uno ve lo suyo. Quien creó el plan ve a todos, y los de adentro se ven entre ellos solo cuando el plan se desbloquea. |
+| Link de WhatsApp (`plan_links`) | Quien creó el plan, y los motivados una vez desbloqueado. |
+| Contacto (`contacts`) | Su dueño, y la otra persona solo si hubo match de a dos. |
+| Elegir en un plan de a dos | Solo quien lo creó, y una sola vez. |
+| Votos de etiquetas | Solo a quien compartió contigo un plan desbloqueado. Nunca se borran. |
+
+Como Realtime respeta la RLS, los conteos van en `plans`. Así todos ven el progreso en vivo sin ver quién se anotó.
 
 ## Conectar Supabase
 
 1. Crea un proyecto en [supabase.com](https://supabase.com).
-2. En **SQL Editor**, pega todo `schema.sql` y ejecútalo una vez. Crea las tablas, las reglas, la publicación de Realtime y 12 usuarios con 9 planes de ejemplo.
-3. En **Project Settings → API**, copia la *Project URL* y la *anon public key* y pégalas en `index.html`:
+2. **Authentication → Sign In / Providers**: activa **Allow anonymous sign-ins**.
+3. **Authentication → Rate Limits**: sube el límite de *anonymous sign-ins*. Por defecto son 30 por hora por IP, y en la hackatón todos entran desde el mismo wifi escaneando el QR. Con 300 alcanza para una sala.
+4. **SQL Editor**: pega todo `schema.sql` y ejecútalo una vez. Crea las tablas, reglas, RLS, Realtime y 12 perfiles de ejemplo con 9 planes.
+5. **Project Settings → API**: copia la *Project URL* y la *anon public key* y pégalas en `index.html`:
    ```js
    const SUPABASE_URL = 'https://xxxx.supabase.co'
    const SUPABASE_ANON_KEY = 'eyJ...'
    ```
-4. Haz push a `main`. Vercel despliega solo.
+6. Haz push a `main`. Vercel despliega solo.
 
-Los usuarios de ejemplo entran con `<apodo>@demo.cl` (por ejemplo `cami@demo.cl`).
+Los perfiles de ejemplo no tienen cuenta (no se puede entrar como ellos en la versión conectada): son los otros carreteros con los que interactúas.
 
-## ⚠️ Login simulado (MOCK)
-
-El login no verifica nada: pones un correo y entras. Si es tu primera vez, eliges un apodo. Del correo solo se guarda un hash SHA-256, nunca el correo en sí.
-
-Por lo mismo, las políticas RLS dejan **todo legible y escribible con la anon key**, incluidos los links de WhatsApp y los contactos. Las reglas de visibilidad (quién ve el link o el contacto) se aplican en la interfaz, no en la base. Sirve para la demo, no para producción.
-
-### Pasar a producción
-
-1. Activar Supabase Auth (magic link o Google) y usar `auth.uid()` como `profiles.id`.
-2. Cambiar las políticas `mock_all` por reglas reales: cada uno edita solo lo suyo, solo quien creó un plan de a dos elige compañía, y solo se vota a quien compartió un plan desbloqueado contigo.
-3. Mover `whatsapp_link` y `contacto` detrás de vistas o funciones `security definer` que solo los entreguen a los miembros de un plan desbloqueado o a quienes hicieron match.
+Supabase no borra las cuentas anónimas solo. Para limpiar después del evento:
+```sql
+delete from auth.users where is_anonymous and created_at < now() - interval '30 days';
+```
 
 ## Desarrollo local
 

@@ -209,7 +209,7 @@
           <a href="#eventos" data-scroll>Eventos</a>
           <a href="#etiquetas" data-scroll>Etiquetas</a>
           <a href="#premios" data-scroll>Premios</a>
-          <a href="#/planes" class="btn btn-grad" data-auth-btn>Entrar</a>
+          <a href="#/planes" class="btn btn-grad" data-enter>Entrar</a>
         </div>
       </nav>
       <div class="hero-copy">
@@ -374,13 +374,12 @@
 
 <dialog id="loginDlg">
   <div class="dlg-body">
-    <h2>ENTRAR</h2>
-    <p class="meta" style="font-size:16px">Login simulado: pon tu correo y entras. Si es la primera vez, elige un apodo.</p>
+    <h2>¿CÓMO TE DICEN?</h2>
+    <p class="meta" style="font-size:16px">Elige tu apodo y entra. Sin correo ni contraseña: tu cuenta queda guardada en este navegador.</p>
     <form id="loginForm" style="display:flex;flex-direction:column;gap:14px">
-      <div class="field"><label for="lEmail">Correo</label><input id="lEmail" type="email" required autocomplete="email" placeholder="tu@correo.cl" /></div>
-      <div class="field" id="lHandleField"><label for="lHandle">Apodo</label><input id="lHandle" pattern="[a-z0-9_.]{2,20}" placeholder="cami" autocomplete="nickname" /><small>Minúsculas, números, punto o guion bajo. Así te verán: @apodo</small></div>
+      <div class="field" id="lHandleField"><label for="lHandle">Apodo</label><input id="lHandle" required pattern="[a-z0-9_.]{2,20}" autocapitalize="none" placeholder="cami" autocomplete="nickname" /><small>Minúsculas, números, punto o guion bajo. Así te verán: @apodo</small></div>
       <div class="field"><label for="lContacto">Contacto (Instagram o WhatsApp)</label><input id="lContacto" maxlength="60" placeholder="@tu.insta o +56 9 ..." /><small>Solo se comparte cuando hay match en un plan de a dos.</small></div>
-      <div class="actions"><button type="button" class="btn btn-ghost" data-close>Cancelar</button><button class="btn btn-grad" type="submit">ENTRAR</button></div>
+      <div class="actions"><button type="button" class="btn btn-ghost" data-close>Cancelar</button><button class="btn btn-grad" type="submit">BUSCAR CARRETE</button></div>
     </form>
   </div>
 </dialog>
@@ -493,14 +492,6 @@ function toast(msg) {
   const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.append(t)
   toastTimer = setTimeout(() => t.remove(), 2800)
 }
-async function sha256(text) {
-  if (crypto.subtle) {
-    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
-    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
-  }
-  let h = 0; for (const c of text) h = (h * 31 + c.charCodeAt(0)) | 0
-  return 'weak-' + (h >>> 0).toString(16)
-}
 const ago = (iso) => { const s = (Date.now() - new Date(iso)) / 1000; return s < 60 ? 'recién' : s < 3600 ? `hace ${Math.floor(s / 60)} min` : s < 86400 ? `hace ${Math.floor(s / 3600)} h` : `hace ${Math.floor(s / 86400)} d` }
 
 // =================================================================
@@ -509,7 +500,7 @@ const ago = (iso) => { const s = (Date.now() - new Date(iso)) / 1000; return s <
 // Demo: la misma lógica en el navegador (localStorage), sincronizada entre pestañas.
 // =================================================================
 const SEED = {"tags":[["show","Bueno pa’ pegarse el show"],["juegos","Bueno pa’ los juegos de mesa"],["cuentos","Con más cuentos que Papelucho"],["copete","Bueno pa’l copete"],["tequilazos","Rey de los tequilazos"],["pasos","Activador de pasos prohibidos"],["bajon","Bueno pa’l bajón"],["ultimo","El último en irse"],["dj","DJ no oficial"]],"users":["cami","mati","javi","fran","nico","sofi","vale","benja","coni","tomi","pancha","seba"],"plans":[{"k":"hamburguesas","titulo":"Tarde de hamburguesas","descripcion":"Probar la hamburguesería nueva y después ver qué sale.","cuando":"Viernes en la tarde","lugar":"Providencia","tipo":"grupal","min":4,"by":"javi","fondo":"linear-gradient(135deg, #ff7a18, #ffe14d)","join":["cami","mati","fran"],"cat":"plan"},{"k":"chela","titulo":"Viernes de chela","descripcion":"After office en una terraza. Llegar cuando se pueda.","cuando":"Viernes 19:00","lugar":"Barrio Italia","tipo":"grupal","min":5,"by":"nico","fondo":"linear-gradient(135deg, #ff2d95, #7b2dff)","join":["sofi","vale","benja"],"cat":"plan"},{"k":"reggaeton","titulo":"Carrete reggaetonero","descripcion":"Previa y después a bailar perreo hasta que cierren.","cuando":"Sábado en la noche","lugar":"Bellavista","tipo":"grupal","min":4,"by":"cami","fondo":"linear-gradient(135deg, #7b2dff, #2de2ff)","join":["coni"],"cat":"plan"},{"k":"juegos","titulo":"Juegos de mesa y chelas","descripcion":"Catán, Dixit y lo que traigan. Pongo la casa.","cuando":"Sábado 18:00","lugar":"Ñuñoa","tipo":"grupal","min":4,"by":"tomi","fondo":"linear-gradient(135deg, #2de2ff, #b6ff5c)","join":[],"cat":"plan"},{"k":"tacos","titulo":"Tacos de a dos","descripcion":"Busco compañía para probar una taquería. Yo invito el primer taco.","cuando":"Domingo","lugar":"Lastarria","tipo":"dos","min":2,"by":"pancha","fondo":"linear-gradient(135deg, #ff9be0, #ff2d95)","join":["seba","mati","javi"],"cat":"plan"},{"k":"cafe","titulo":"Café y conversa","descripcion":"Un café tranqui para conocer gente nueva.","cuando":"Domingo en la mañana","lugar":"Santiago Centro","tipo":"dos","min":2,"by":"vale","fondo":"linear-gradient(135deg, #ffe14d, #ff7a18)","join":["nico"],"cat":"plan"},{"k":"concierto","titulo":"Piño para el concierto","descripcion":"Tengo entrada a cancha y nadie con quién ir. Juntémonos antes.","cuando":"Sábado 20:00","lugar":"Estadio","tipo":"grupal","min":6,"by":"seba","fondo":"linear-gradient(135deg, #ff2d95, #7b2dff)","join":["fran","benja"],"cat":"concierto"},{"k":"hackaton","titulo":"Equipo pa’ la hackatón","descripcion":"Busco 3 personas para la maratón de código. Front, back o diseño.","cuando":"Fin de semana","lugar":"Providencia","tipo":"grupal","min":4,"by":"mati","fondo":"linear-gradient(135deg, #2de2ff, #7b2dff)","join":["tomi"],"cat":"hackaton"},{"k":"standup","titulo":"Stand-up en grupo","descripcion":"Show de stand-up el jueves. Más risas si vamos varios.","cuando":"Jueves 21:00","lugar":"Providencia","tipo":"grupal","min":3,"by":"sofi","fondo":"linear-gradient(135deg, #ffe14d, #ff2d95)","join":["coni"],"cat":"standup"}],"profileTags":{"cami":{"pasos":8,"show":3},"mati":{"tequilazos":5,"juegos":2},"javi":{"bajon":3,"ultimo":1},"fran":{"dj":4},"nico":{"copete":2},"sofi":{"cuentos":3},"vale":{"juegos":1},"benja":{"ultimo":2},"coni":{"pasos":1},"tomi":{"juegos":3},"pancha":{"show":1},"seba":{"copete":0}}}
-const DEMO_KEY = 'buscarrete.demo.v1'
+const DEMO_KEY = 'buscarrete.demo.v2'
 const bc = 'BroadcastChannel' in window ? new BroadcastChannel('buscarrete') : null
 
 const demo = {
@@ -553,7 +544,7 @@ const demo = {
   build() {
     this.s = { profiles: [], plans: [], plan_members: [], tags: SEED.tags.map(([slug, nombre]) => ({ slug, nombre })), profile_tags: [], tag_votes: [], activity: [] }
     const byHandle = {}
-    for (const h of SEED.users) { const p = { id: uid(), email_hash: 'seed-' + h, handle: h, contacto: '@' + h + '.demo', created_at: this.now() }; this.s.profiles.push(p); byHandle[h] = p.id }
+    for (const h of SEED.users) { const p = { id: uid(), seed: true, handle: h, contacto: '@' + h + '.demo', created_at: this.now() }; this.s.profiles.push(p); byHandle[h] = p.id }
     for (const p of SEED.plans) {
       const plan = this.insertPlan({ titulo: p.titulo, descripcion: p.descripcion, cuando: p.cuando, lugar: p.lugar, tipo: p.tipo, categoria: p.cat, min_personas: p.min,
         whatsapp_link: p.tipo === 'grupal' ? 'https://chat.whatsapp.com/EJEMPLO-' + p.k : null, fondo: p.fondo, creador_id: byHandle[p.by] })
@@ -571,8 +562,20 @@ const demo = {
 
 const api = {
   async loadAll() {
-    if (DEMO) return structuredClone(demo.load())
-    const tables = ['profiles', 'plans', 'plan_members', 'tags', 'profile_tags', 'tag_votes']
+    if (DEMO) {
+      // misma forma que entrega Supabase: conteos en plans, links y contactos aparte
+      const s = structuredClone(demo.load())
+      for (const p of s.plans) {
+        const ms = s.plan_members.filter((m) => m.plan_id === p.id)
+        p.motivados = ms.filter((m) => m.estado === 'motivado').length
+        p.postulantes = ms.filter((m) => m.estado !== 'motivado').length
+      }
+      s.plan_links = s.plans.filter((p) => p.whatsapp_link).map((p) => ({ plan_id: p.id, whatsapp_link: p.whatsapp_link }))
+      s.contacts = s.profiles.map((u) => ({ user_id: u.id, contacto: u.contacto }))
+      return s
+    }
+    // RLS decide qué filas llegan: miembros, links y contactos solo cuando corresponde
+    const tables = ['profiles', 'plans', 'plan_members', 'plan_links', 'contacts', 'tags', 'profile_tags', 'tag_votes']
     const res = await Promise.all([...tables.map((t) => sb.from(t).select('*')), sb.from('activity').select('*').order('id', { ascending: false }).limit(30)])
     const err = res.find((r) => r.error)?.error
     if (err) throw err
@@ -580,38 +583,56 @@ const api = {
     out.activity = res.at(-1).data.reverse()
     return out
   },
-  async login(email, handle, contacto) {
-    const email_hash = await sha256(email.trim().toLowerCase())
+  // Sesión existente (Supabase guarda la sesión anónima en el navegador)
+  async currentUser() {
+    if (DEMO) return lsGet('buscarrete.me', null)
+    const { data: { session } } = await sb.auth.getSession()
+    if (!session) return null
+    const { data: p } = await sb.from('profiles').select('id, handle').eq('id', session.user.id).maybeSingle()
+    return p
+  },
+  async login(handle, contacto) {
+    if (!/^[a-z0-9_.]{2,20}$/.test(handle)) throw new Error('Apodo: 2 a 20 caracteres, minúsculas, números, punto o guion bajo')
     if (DEMO) {
       demo.load()
-      let p = demo.s.profiles.find((x) => x.email_hash === email_hash)
-      const seedUser = email.trim().toLowerCase().match(/^([a-z0-9_.]+)@demo\.cl$/)
-      if (!p && seedUser) { p = demo.s.profiles.find((x) => x.email_hash === 'seed-' + seedUser[1]); if (p) p.email_hash = email_hash }
-      if (!p) {
-        if (!handle) throw Object.assign(new Error('Elige un apodo para tu primera vez'), { needHandle: true })
-        if (demo.s.profiles.some((x) => x.handle === handle)) throw new Error('Ese apodo ya está tomado')
-        p = { id: uid(), email_hash, handle, contacto: contacto || null, created_at: demo.now() }
-        demo.s.profiles.push(p)
-      } else if (contacto) p.contacto = contacto
-      demo.save(); return p
+      // en la demo, poner el apodo de alguien de ejemplo (cami, pancha…) entra como esa persona
+      let p = demo.s.profiles.find((x) => x.handle === handle)
+      if (!p) { p = { id: uid(), handle, contacto: contacto || null, created_at: demo.now() }; demo.s.profiles.push(p) }
+      else if (contacto) p.contacto = contacto
+      demo.save(); lsSet('buscarrete.me', { id: p.id, handle: p.handle })
+      return p
     }
-    let { data: p, error } = await sb.from('profiles').select('*').eq('email_hash', email_hash).maybeSingle()
-    if (error) throw error
+    let { data: { session } } = await sb.auth.getSession()
+    if (!session) {
+      const r = await sb.auth.signInAnonymously()
+      if (r.error) throw new Error(r.error.status === 429 ? 'Demasiadas cuentas nuevas desde esta red. Espera un rato e intenta de nuevo.' : r.error.message)
+      session = r.data.session
+    }
+    const id = session.user.id
+    let { data: p } = await sb.from('profiles').select('id, handle').eq('id', id).maybeSingle()
     if (!p) {
-      if (!handle) throw Object.assign(new Error('Elige un apodo para tu primera vez'), { needHandle: true })
-      const r = await sb.from('profiles').insert({ email_hash, handle, contacto: contacto || null }).select().single()
+      const r = await sb.from('profiles').insert({ handle }).select('id, handle').single()
       if (r.error) throw new Error(r.error.code === '23505' ? 'Ese apodo ya está tomado' : r.error.message)
       p = r.data
-    } else if (contacto && contacto !== p.contacto) {
-      await sb.from('profiles').update({ contacto }).eq('id', p.id)
-      p.contacto = contacto
+    }
+    if (contacto) {
+      const r = await sb.from('contacts').upsert({ user_id: id, contacto })
+      if (r.error) console.warn(r.error)
     }
     return p
   },
-  async createPlan(fields) {
-    if (DEMO) { demo.load(); const p = demo.insertPlan(fields); demo.save(); return p }
+  async logout() {
+    if (DEMO) return lsSet('buscarrete.me', null)
+    await sb.auth.signOut()
+  },
+  async createPlan(fields, link) {
+    if (DEMO) { demo.load(); const p = demo.insertPlan({ ...fields, whatsapp_link: link }); demo.save(); return p }
     const { data, error } = await sb.from('plans').insert(fields).select().single()
     if (error) throw error
+    if (link) {
+      const r = await sb.from('plan_links').insert({ plan_id: data.id, whatsapp_link: link })
+      if (r.error) throw r.error
+    }
     return data
   },
   async join(plan_id, user_id, estado) {
@@ -658,7 +679,7 @@ const api = {
     let t
     const debounced = () => { clearTimeout(t); t = setTimeout(onChange, 250) }
     const ch = sb.channel('buscarrete-db')
-    for (const table of ['plans', 'plan_members', 'tag_votes', 'activity']) ch.on('postgres_changes', { event: '*', schema: 'public', table }, debounced)
+    for (const table of ['plans', 'tag_votes', 'activity']) ch.on('postgres_changes', { event: '*', schema: 'public', table }, debounced)
     ch.subscribe()
   },
 }
@@ -666,12 +687,12 @@ const api = {
 // =================================================================
 // Estado derivado
 // =================================================================
-const state = { db: null, me: lsGet('buscarrete.me', null), filter: 'todos', passed: new Set(lsGet('buscarrete.passed', [])) }
+const state = { db: null, me: null, filter: 'todos', passed: new Set(lsGet('buscarrete.passed', [])) }
 
 function planInfo(p) {
   const ms = state.db.plan_members.filter((m) => m.plan_id === p.id)
-  const motivados = ms.filter((m) => m.estado === 'motivado').length
-  const postulantes = ms.filter((m) => m.estado === 'postulante').length
+  const motivados = p.motivados ?? 0        // conteos públicos (los mantiene un trigger)
+  const postulantes = p.postulantes ?? 0
   const elegido = ms.find((m) => m.estado === 'elegido')
   const mine = state.me && ms.find((m) => m.user_id === state.me.id)
   const unlocked = !!p.desbloqueado_at
@@ -770,7 +791,7 @@ function openPlan(id) {
 
   if (p.tipo === 'grupal') {
     if (info.unlocked && (inside || info.isCreator)) {
-      const link = safeUrl(p.whatsapp_link)
+      const link = safeUrl(state.db.plan_links.find((l) => l.plan_id === p.id)?.whatsapp_link)
       body += `<div class="notice ok">🎉 <b>¡Grupo desbloqueado!</b> ${link ? `<a href="${esc(link)}" target="_blank" rel="noopener" style="color:var(--lime);font-weight:700">Entrar al grupo de WhatsApp ↗</a>` : 'Quien creó el plan no dejó link; coordinen por acá.'}</div>`
       body += peopleSection(info.ms.filter((m) => m.estado === 'motivado').map((m) => m.user_id))
     } else if (info.unlocked) {
@@ -816,7 +837,7 @@ function peopleSection(ids) {
 }
 function matchSection(otherId) {
   const o = profile(otherId)
-  return `<div class="notice ok">💘 <b>¡Hubo match!</b> Contacto de @${esc(o?.handle)}: <b style="color:var(--lime)">${esc(o?.contacto || 'no dejó contacto')}</b></div>${personRow(otherId)}`
+  return `<div class="notice ok">💘 <b>¡Hubo match!</b> Contacto de @${esc(o?.handle)}: <b style="color:var(--lime)">${esc(state.db.contacts.find((c) => c.user_id === otherId)?.contacto || 'no dejó contacto')}</b></div>${personRow(otherId)}`
 }
 
 // =================================================================
@@ -897,7 +918,7 @@ function startBots() {
     if ($('#vProyector').classList.contains('hidden')) return
     const s = demo.load()
     const open = s.plans.filter((p) => !p.desbloqueado_at)
-    const users = s.profiles.filter((u) => u.email_hash.startsWith('seed-'))
+    const users = s.profiles.filter((u) => u.seed)
     const roll = Math.random()
     try {
       if (roll < 0.6 && open.length) {
@@ -917,6 +938,7 @@ function startBots() {
 // =================================================================
 // Rutas y refresco
 // =================================================================
+const isAppView = () => /^#\/(planes|ranking|perfil)/.test(location.hash)
 function route() {
   const h = location.hash
   const view = h.startsWith('#/proyector') ? 'proyector' : (h.startsWith('#/planes') || h.startsWith('#/ranking') || h.startsWith('#/perfil')) ? 'app' : 'landing'
@@ -931,10 +953,11 @@ function route() {
     $$('[data-nav]').forEach((a) => a.classList.toggle('on', a.dataset.nav === sec))
   }
   if (view === 'proyector') startBots()
+  if (view === 'app' && !state.me && state.db) requireLogin(() => renderAll())
   renderAll()
 }
 function renderAuth() {
-  $$('[data-auth-btn]').forEach((b) => { b.textContent = state.me ? '@' + state.me.handle : 'Entrar' })
+  $$('[data-auth-btn], [data-enter]').forEach((b) => { b.textContent = state.me ? '@' + state.me.handle : 'Entrar' })
 }
 function renderAll() {
   if (!state.db) return
@@ -947,7 +970,7 @@ async function refresh() {
   try {
     state.db = await api.loadAll()
     // si mi perfil ya no existe (p. ej. reiniciaron la demo), cierro sesión
-    if (state.me && !state.db.profiles.some((p) => p.id === state.me.id)) { state.me = null; lsSet('buscarrete.me', null) }
+    if (DEMO && state.me && !state.db.profiles.some((p) => p.id === state.me.id)) { state.me = null; lsSet('buscarrete.me', null) }
     renderAll()
   } catch (e) { console.error(e); toast('No pude cargar los datos: ' + e.message) }
 }
@@ -960,7 +983,8 @@ function requireLogin(then) {
   if (state.me) return then()
   pendingAction = then
   $('#lHandleField').classList.remove('hidden')
-  $('#loginDlg').showModal(); $('#lEmail').focus()
+  if (!$('#loginDlg').open) $('#loginDlg').showModal()
+  $('#lHandle').focus()
 }
 async function doTinca(planId) {
   return requireLogin(async () => {
@@ -1002,9 +1026,9 @@ document.addEventListener('click', async (ev) => {
   if (open && !t.closest('dialog')) return openPlan(open.dataset.open)
   if (t.closest('[data-auth-btn]')) {
     ev.preventDefault()
-    if (t.closest('#vLanding')) return requireLogin(() => { location.hash = '#/planes' })
     if (state.me) {
-      if (await ask(`¿Cerrar sesión de @${state.me.handle}?`, 'Cerrar sesión')) { state.me = null; lsSet('buscarrete.me', null); renderAll() }
+      const msg = DEMO ? `¿Cerrar sesión de @${state.me.handle}?` : `¿Salir de @${state.me.handle}? Tu cuenta es anónima: si sales, no podrás volver a ella desde este navegador.`
+      if (await ask(msg, 'Salir')) { await api.logout(); state.me = null; location.hash = '#/' }
     } else requireLogin(() => { if (!location.hash.startsWith('#/')) location.hash = '#/planes' })
     return
   }
@@ -1023,17 +1047,16 @@ $$('dialog').forEach((d) => d.addEventListener('click', (ev) => { if (ev.target 
 $('#loginForm').addEventListener('submit', async (ev) => {
   ev.preventDefault()
   try {
-    const me = await api.login($('#lEmail').value, $('#lHandle').value.trim().toLowerCase(), $('#lContacto').value.trim())
+    const me = await api.login($('#lHandle').value.trim().toLowerCase(), $('#lContacto').value.trim())
     state.me = { id: me.id, handle: me.handle }
-    lsSet('buscarrete.me', state.me)
     const next = pendingAction; pendingAction = null
     $('#loginDlg').close(); $('#loginForm').reset()
     await refresh()
     toast(`¡Hola @${me.handle}! 🪩`)
     next?.()
-  } catch (e) { toast(e.message); if (e.needHandle) $('#lHandle').focus() }
+  } catch (e) { toast(e.message); $('#lHandle').focus() }
 })
-$('#loginDlg').addEventListener('close', () => { pendingAction = null })
+$('#loginDlg').addEventListener('close', () => { pendingAction = null; if (!state.me && isAppView()) location.hash = '#/' })
 
 // Crear plan
 let fondoSel = FONDOS[1]
@@ -1054,8 +1077,8 @@ $('#createForm').addEventListener('submit', async (ev) => {
     const p = await api.createPlan({
       titulo: fd.get('titulo').trim(), descripcion: fd.get('descripcion').trim() || null, cuando: fd.get('cuando').trim(), lugar: fd.get('lugar').trim(),
       tipo, categoria: fd.get('categoria'), min_personas: tipo === 'dos' ? 2 : Math.max(2, +fd.get('min_personas') || 4),
-      whatsapp_link: tipo === 'dos' ? null : link || null, fondo: fondoSel, creador_id: state.me.id,
-    })
+      fondo: fondoSel, creador_id: state.me.id,
+    }, tipo === 'dos' ? null : link || null)
     $('#createDlg').close()
     state.filter = 'mios'
     if (!location.hash.startsWith('#/planes')) location.hash = '#/planes'
@@ -1123,7 +1146,7 @@ document.addEventListener('keydown', (e) => { if (!$('#swipeDlg').open) return; 
 window.addEventListener('hashchange', route)
 renderLanding()
 api.subscribe(refresh)
-refresh().then(route)
+api.currentUser().then((u) => { state.me = u ? { id: u.id, handle: u.handle } : null }).catch(() => {}).then(refresh).then(route)
 setInterval(() => !$('#vProyector').classList.contains('hidden') && renderProyector(), 30000)
 </script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" defer></script>
