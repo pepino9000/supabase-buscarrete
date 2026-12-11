@@ -436,8 +436,8 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 // Configuración: datos de tu proyecto (Supabase > Project Settings > API).
 // Con los valores de ejemplo la app corre en MODO DEMO (datos en el navegador).
 // =================================================================
-const SUPABASE_URL = 'https://TU-PROYECTO.supabase.co'
-const SUPABASE_ANON_KEY = 'TU-ANON-KEY'
+const SUPABASE_URL = 'https://qbsqszsqihbwsppjynjg.supabase.co'
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFic3FzenNxaWhid3NwcGp5bmpnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5NDIxMDgsImV4cCI6MjExMjUxODEwOH0.bei6Bjjz4E1_pi3_AlLNZxX4DC_EbIqS9o5CGDZTXS8'
 
 const DEMO = SUPABASE_URL.includes('TU-PROYECTO') || SUPABASE_ANON_KEY.startsWith('TU-')
 const sb = DEMO ? null : createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
